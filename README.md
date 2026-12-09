@@ -22,7 +22,7 @@ URL: https://github.com/zhaomengkang/FRTeachPendant
 
 ## Changelog
 ### 2026.12.09
-- Added outbound firewall rules allowing the tool to connect to the robot controller on TCP ports 80 (ECHO) and 21 (FTP), deduplicated on reinstall and removed on uninstall
+- Added outbound firewall rules allowing the tool to connect to the robot controller on TCP ports 80 (ECHO), 21 (FTP) and 3080 (CGTP), deduplicated on reinstall and removed on uninstall
 - Added automatic WebView2 Runtime detection to skip the bootstrapper when already installed
 
 ### 2026.08.22

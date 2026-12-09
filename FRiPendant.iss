@@ -152,6 +152,7 @@ const
   FirewallAppRule = 'FRiPendant';
   FirewallPort80Rule = 'FRiPendant TCP 80';
   FirewallPort21Rule = 'FRiPendant TCP 21';
+  FirewallPort3080Rule = 'FRiPendant TCP 3080';
 
 var
   { Indicates whether a fatal installation error occurred. }
@@ -290,6 +291,10 @@ begin
     'netsh.exe',
     'advfirewall firewall delete rule name="' + FirewallPort21Rule + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallPort3080Rule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 
@@ -325,6 +330,13 @@ begin
     'netsh.exe',
     'advfirewall firewall add rule name="' + FirewallPort21Rule +
     '" dir=out action=allow protocol=TCP remoteport=21 enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { TCP 3080 - CGTP service on the robot controller (remote port). }
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallPort3080Rule +
+    '" dir=out action=allow protocol=TCP remoteport=3080 enable=yes profile=domain,private,public',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
