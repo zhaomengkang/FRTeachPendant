@@ -1,10 +1,10 @@
 # Software Help Documentation
-Version V2026.08.22 · Author: Zhao Mengkang
+Version V2026.12.09 · Author: Zhao Mengkang
 
 ## Version Information
 | Item | Content |
 |------|---------|
-| Software Version | V2026.08.22 |
+| Software Version | V2026.12.09 |
 | Author | Zhao Mengkang |
 | WeChat | Mengk_964210817 |
 | QQ | 964210817 |
@@ -21,6 +21,10 @@ URL: https://github.com/zhaomengkang/FRTeachPendant/releases
 URL: https://github.com/zhaomengkang/FRTeachPendant
 
 ## Changelog
+### 2026.12.09
+- Added outbound firewall rules allowing the tool to connect to the robot controller on TCP ports 80 (ECHO) and 21 (FTP), deduplicated on reinstall and removed on uninstall
+- Added automatic WebView2 Runtime detection to skip the bootstrapper when already installed
+
 ### 2026.08.22
 - Adjusted UI control appearance
 

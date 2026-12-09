@@ -26,6 +26,7 @@ namespace FRTeachPendant
 
             //ToolTips
             initToolTips();
+
         }
 
         #region ToolTips
@@ -62,6 +63,7 @@ namespace FRTeachPendant
         }
         #endregion
 
+
         #region Global Variables
         //FTP
         public bool robotIsConnected = false;
@@ -73,6 +75,11 @@ namespace FRTeachPendant
         //Robot Type
         string robotType = "";
         string robotName = "";
+
+        // WebView2 initialization is started once on the UI thread. Connection
+        // code awaits this task before navigating the R-50iA ECHO page.
+        private Task<bool> webView2InitTask;
+        private bool webView2Ready;
 
         #endregion
 
@@ -191,6 +198,22 @@ namespace FRTeachPendant
 
                         // Initialize CGTP sever file
                         Uri url = new Uri("http://" + robotIp + "/frh/cgtp/echo.htm");
+
+                        // R-50iA must wait for the WebView2 initialization started
+                        // on the UI thread. Never navigate an uninitialized control.
+                        bool edgeReady = false;
+                        if (robotType == "R-50iA" && webView2InitTask != null)
+                        {
+                            try
+                            {
+                                edgeReady = await webView2InitTask;
+                            }
+                            catch
+                            {
+                                edgeReady = false;
+                            }
+                        }
+
                         // Initialize the UI based on the robot type
                         UpdateUI(() =>
                         {
@@ -200,16 +223,26 @@ namespace FRTeachPendant
                                 wb_CGTP_IE.Url = url;
 
                                 wb_CGTP_Edge.Visible = false;
-                                wb_CGTP_Edge.Source = new Uri("about:blank");
+                                if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
+                                    wb_CGTP_Edge.Source = new Uri("about:blank");
                             }
                             else if (robotType == "R-50iA")
                             {
                                 wb_CGTP_IE.Visible = false;
                                 wb_CGTP_IE.Url = new Uri("about:blank");
 
-                                wb_CGTP_Edge.Visible = true;
-                                wb_CGTP_Edge.ZoomFactor = 0.5;
-                                wb_CGTP_Edge.Source = url;
+                                if (edgeReady)
+                                {
+                                    wb_CGTP_Edge.Visible = true;
+                                    wb_CGTP_Edge.ZoomFactor = 0.5;
+                                    wb_CGTP_Edge.Source = url;
+                                }
+                                else
+                                {
+                                    wb_CGTP_Edge.Visible = false;
+                                    toolTip1.SetToolTip(pnCGTP,
+                                        "WebView2 is not available. Repair the WebView2 Runtime and restart FRiPendant.");
+                                }
                             }
                         });  
 
@@ -998,28 +1031,97 @@ namespace FRTeachPendant
 
         #region Form Load and Closing
 
-        private async void InitWebView2()
+        private void LogWebView2Failure(Exception ex)
         {
             try
             {
-                string userDataFolder = Path.Combine(
+                string folder = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "FRTeachPendant",
-                    "WebView2");
+                    "FRTeachPendant");
+                Directory.CreateDirectory(folder);
+                System.IO.File.AppendAllText(
+                    Path.Combine(folder, "webview2.log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
+                    Environment.NewLine + ex + Environment.NewLine + Environment.NewLine);
+            }
+            catch
+            {
+                // Logging must never prevent the application from starting.
+            }
+        }
 
-                Directory.CreateDirectory(userDataFolder);
+        private async Task<bool> InitializeWebView2CoreAsync()
+        {
+            if (wb_CGTP_Edge == null)
+                return false;
 
-                var env = await CoreWebView2Environment.CreateAsync(
-                    browserExecutableFolder: null,
-                    userDataFolder: userDataFolder,
-                    options: null);
-
-                await wb_CGTP_Edge.EnsureCoreWebView2Async(env);
+            string version;
+            try
+            {
+                version = CoreWebView2Environment.GetAvailableBrowserVersionString();
+                if (string.IsNullOrEmpty(version))
+                    throw new InvalidOperationException(
+                        "WebView2 Runtime is not installed or is not registered correctly.");
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.ToString(), "WebView2 Init failed");
+                LogWebView2Failure(ex);
+                UpdateUI(() => toolTip1.SetToolTip(pnCGTP,
+                    "WebView2 Runtime is unavailable. Install or repair Microsoft Edge WebView2 Runtime."));
+                return false;
             }
+
+            string baseFolder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "FRTeachPendant");
+            string primaryFolder = Path.Combine(baseFolder, "WebView2");
+            string recoveryFolder = Path.Combine(
+                baseFolder,
+                "WebView2_Recovery_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+            string[] folders = { primaryFolder, recoveryFolder };
+
+            foreach (string folder in folders)
+            {
+                try
+                {
+                    Directory.CreateDirectory(folder);
+
+                    var env = await CoreWebView2Environment.CreateAsync(
+                        browserExecutableFolder: null,
+                        userDataFolder: folder,
+                        options: null);
+
+                    await wb_CGTP_Edge.EnsureCoreWebView2Async(env);
+
+                    webView2Ready = true;
+                    wb_CGTP_Edge.CoreWebView2.ProcessFailed += (sender, args) =>
+                    {
+                        webView2Ready = false;
+                        UpdateUI(() => toolTip1.SetToolTip(pnCGTP,
+                            "WebView2 process failed: " + args.Reason));
+                    };
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    LogWebView2Failure(ex);
+                }
+            }
+
+            UpdateUI(() =>
+            {
+                wb_CGTP_Edge.Visible = false;
+                toolTip1.SetToolTip(pnCGTP,
+                    "WebView2 could not start. Repair Microsoft Edge WebView2 Runtime and restart FRiPendant.");
+            });
+            return false;
+        }
+
+        private void InitWebView2()
+        {
+            // Called from mainForm_Load on the UI thread. WebView2 controls must
+            // be initialized on the thread that created them.
+            webView2InitTask = InitializeWebView2CoreAsync();
         }
 
         private void mainForm_Load(object sender, EventArgs e)
@@ -1043,7 +1145,7 @@ namespace FRTeachPendant
                 pnKeyboard.Visible = true;
                 this.MaximumSize = new System.Drawing.Size(700, 870);
                 this.MinimumSize = new System.Drawing.Size(700, 870);
-                this.ClientSize = new System.Drawing.Size(700, 870);      
+                this.ClientSize = new System.Drawing.Size(700, 870);
                 bt_tbKeyShow.BackColor = Color.GreenYellow;
             }
             else
@@ -1051,8 +1153,8 @@ namespace FRTeachPendant
                 pnKeyboard.Visible = false;
                 this.MaximumSize = new System.Drawing.Size(700, 550);
                 this.MinimumSize = new System.Drawing.Size(700, 550);
-                this.ClientSize = new System.Drawing.Size(700, 550);  
-                bt_tbKeyShow.BackColor = SystemColors.Control;    
+                this.ClientSize = new System.Drawing.Size(700, 550);
+                bt_tbKeyShow.BackColor = SystemColors.Control;
             }
         }
         #endregion
@@ -1061,6 +1163,7 @@ namespace FRTeachPendant
         #region FTP Download files
         private async void bt_download_Click(object sender, EventArgs e)
         {
+            if (!robotIsConnected) return;
             try
             {
                 string programName = null;
@@ -1183,6 +1286,7 @@ namespace FRTeachPendant
         #region FTP AOA backup
         private void bt_Backup_Click(object sender, EventArgs e)
         {
+            if (!robotIsConnected) return;
             // Disable TopMost
             this.TopMost = false;
             bt_topMost.BackColor = Color.White;
@@ -1341,7 +1445,8 @@ namespace FRTeachPendant
         #endregion
         #region FTP Upload 
         private void bt_UploadArea_DragDrop(object sender, DragEventArgs e)
-        {          
+        {
+            if (!robotIsConnected) return;          
             // Disable TopMost
             if(this.TopMost == true)
             {
@@ -1437,6 +1542,7 @@ namespace FRTeachPendant
         }
         private void bt_UploadArea_DragEnter(object sender, DragEventArgs e)
         {
+            if (!robotIsConnected) return;
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 e.Effect = DragDropEffects.Copy;
@@ -1564,7 +1670,8 @@ namespace FRTeachPendant
             lb_HostName.Text = "";
 
             wb_CGTP_IE.Navigate("about:blank");
-            wb_CGTP_Edge.Source = new Uri("about:blank");
+            if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
+                wb_CGTP_Edge.Source = new Uri("about:blank");
 
             pnKeyboard.Enabled = false;   
             tb_robotIP.Enabled = true; 

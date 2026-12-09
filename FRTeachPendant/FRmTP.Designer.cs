@@ -1,4 +1,4 @@
-﻿namespace FRTeachPendant
+namespace FRTeachPendant
 {
     partial class mainForm
     {
@@ -146,6 +146,9 @@
             this.bt_topMost.TabIndex = 74;
             this.bt_topMost.Text = "📌";
             this.bt_topMost.UseVisualStyleBackColor = false;
+            this.bt_topMost.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.bt_topMost.FlatAppearance.BorderSize = 1;
+            this.bt_topMost.FlatAppearance.BorderColor = System.Drawing.Color.Gray;
             this.bt_topMost.Click += new System.EventHandler(this.bt_topMost_Click);
             // 
             // bt_tbKeyShow
@@ -159,6 +162,9 @@
             this.bt_tbKeyShow.TabIndex = 75;
             this.bt_tbKeyShow.Text = "⌨";
             this.bt_tbKeyShow.UseVisualStyleBackColor = false;
+            this.bt_tbKeyShow.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.bt_tbKeyShow.FlatAppearance.BorderSize = 1;
+            this.bt_tbKeyShow.FlatAppearance.BorderColor = System.Drawing.Color.Gray;
             this.bt_tbKeyShow.Click += new System.EventHandler(this.bt_tbKeyShow_Click);
             // 
             // bt_help
@@ -171,6 +177,9 @@
             this.bt_help.TabIndex = 76;
             this.bt_help.Text = "?";
             this.bt_help.UseVisualStyleBackColor = true;
+            this.bt_help.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.bt_help.FlatAppearance.BorderSize = 1;
+            this.bt_help.FlatAppearance.BorderColor = System.Drawing.Color.Gray;
             this.bt_help.Click += new System.EventHandler(this.bt_help_Click);
             // 
             // timer1
@@ -446,12 +455,12 @@
             // bt_f2
             // 
             this.bt_f2.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_f2.Image = global::FRTeachPendant.Properties.Resources.tpf2;
             this.bt_f2.Location = new System.Drawing.Point(160, 0);
             this.bt_f2.Margin = new System.Windows.Forms.Padding(2);
             this.bt_f2.Name = "bt_f2";
             this.bt_f2.Size = new System.Drawing.Size(45, 30);
             this.bt_f2.TabIndex = 156;
-            this.bt_f2.Text = "F2";
             this.bt_f2.UseVisualStyleBackColor = true;
             this.bt_f2.Click += new System.EventHandler(this.bt_f2_Click);
             // 
@@ -482,12 +491,12 @@
             // bt_prev
             // 
             this.bt_prev.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_prev.Image = global::FRTeachPendant.Properties.Resources.tpprev;
             this.bt_prev.Location = new System.Drawing.Point(2, 0);
             this.bt_prev.Margin = new System.Windows.Forms.Padding(2);
             this.bt_prev.Name = "bt_prev";
             this.bt_prev.Size = new System.Drawing.Size(45, 30);
             this.bt_prev.TabIndex = 154;
-            this.bt_prev.Text = "PREV";
             this.bt_prev.UseVisualStyleBackColor = true;
             this.bt_prev.Click += new System.EventHandler(this.bt_prev_Click);
             // 
@@ -506,12 +515,12 @@
             // bt_next
             // 
             this.bt_next.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_next.Image = global::FRTeachPendant.Properties.Resources.tpnext;
             this.bt_next.Location = new System.Drawing.Point(476, 0);
             this.bt_next.Margin = new System.Windows.Forms.Padding(2);
             this.bt_next.Name = "bt_next";
             this.bt_next.Size = new System.Drawing.Size(45, 30);
             this.bt_next.TabIndex = 160;
-            this.bt_next.Text = "NEXT";
             this.bt_next.UseVisualStyleBackColor = true;
             this.bt_next.Click += new System.EventHandler(this.bt_next_Click);
             // 
@@ -542,12 +551,12 @@
             // bt_f5
             // 
             this.bt_f5.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_f5.Image = global::FRTeachPendant.Properties.Resources.tpf5;
             this.bt_f5.Location = new System.Drawing.Point(397, 0);
             this.bt_f5.Margin = new System.Windows.Forms.Padding(2);
             this.bt_f5.Name = "bt_f5";
             this.bt_f5.Size = new System.Drawing.Size(45, 30);
             this.bt_f5.TabIndex = 159;
-            this.bt_f5.Text = "F5";
             this.bt_f5.UseVisualStyleBackColor = true;
             this.bt_f5.Click += new System.EventHandler(this.bt_f5_Click);
             // 
@@ -568,12 +577,12 @@
             // bt_f4
             // 
             this.bt_f4.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_f4.Image = global::FRTeachPendant.Properties.Resources.tpf4;
             this.bt_f4.Location = new System.Drawing.Point(318, 0);
             this.bt_f4.Margin = new System.Windows.Forms.Padding(2);
             this.bt_f4.Name = "bt_f4";
             this.bt_f4.Size = new System.Drawing.Size(45, 30);
             this.bt_f4.TabIndex = 158;
-            this.bt_f4.Text = "F4";
             this.bt_f4.UseVisualStyleBackColor = true;
             this.bt_f4.Click += new System.EventHandler(this.bt_f4_Click);
             // 
@@ -592,12 +601,12 @@
             // bt_f3
             // 
             this.bt_f3.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_f3.Image = global::FRTeachPendant.Properties.Resources.tpf3;
             this.bt_f3.Location = new System.Drawing.Point(239, 0);
             this.bt_f3.Margin = new System.Windows.Forms.Padding(2);
             this.bt_f3.Name = "bt_f3";
             this.bt_f3.Size = new System.Drawing.Size(45, 30);
             this.bt_f3.TabIndex = 157;
-            this.bt_f3.Text = "F3";
             this.bt_f3.UseVisualStyleBackColor = true;
             this.bt_f3.Click += new System.EventHandler(this.bt_f3_Click);
             // 
@@ -628,12 +637,12 @@
             // bt_f1
             // 
             this.bt_f1.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_f1.Image = global::FRTeachPendant.Properties.Resources.tpf1;
             this.bt_f1.Location = new System.Drawing.Point(81, 0);
             this.bt_f1.Margin = new System.Windows.Forms.Padding(2);
             this.bt_f1.Name = "bt_f1";
             this.bt_f1.Size = new System.Drawing.Size(45, 30);
             this.bt_f1.TabIndex = 155;
-            this.bt_f1.Text = "F1";
             this.bt_f1.UseVisualStyleBackColor = true;
             this.bt_f1.Click += new System.EventHandler(this.bt_f1_Click);
             // 
@@ -760,12 +769,12 @@
             // bt_posn
             // 
             this.bt_posn.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_posn.Image = global::FRTeachPendant.Properties.Resources.tpposn;
             this.bt_posn.Location = new System.Drawing.Point(153, 269);
             this.bt_posn.Margin = new System.Windows.Forms.Padding(2);
             this.bt_posn.Name = "bt_posn";
             this.bt_posn.Size = new System.Drawing.Size(45, 35);
             this.bt_posn.TabIndex = 131;
-            this.bt_posn.Text = "POSN";
             this.bt_posn.UseVisualStyleBackColor = true;
             this.bt_posn.Click += new System.EventHandler(this.bt_posn_Click);
             // 
@@ -773,60 +782,60 @@
             // 
             this.bt_io.BackColor = System.Drawing.SystemColors.Control;
             this.bt_io.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_io.Image = global::FRTeachPendant.Properties.Resources.tpio;
             this.bt_io.Location = new System.Drawing.Point(198, 269);
             this.bt_io.Margin = new System.Windows.Forms.Padding(2);
             this.bt_io.Name = "bt_io";
             this.bt_io.Size = new System.Drawing.Size(45, 35);
             this.bt_io.TabIndex = 132;
-            this.bt_io.Text = "I/O";
             this.bt_io.UseVisualStyleBackColor = false;
             this.bt_io.Click += new System.EventHandler(this.bt_io_Click);
             // 
             // bt_tool1
             // 
             this.bt_tool1.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_tool1.Image = global::FRTeachPendant.Properties.Resources.tptool1;
             this.bt_tool1.Location = new System.Drawing.Point(248, 114);
             this.bt_tool1.Margin = new System.Windows.Forms.Padding(2);
             this.bt_tool1.Name = "bt_tool1";
             this.bt_tool1.Size = new System.Drawing.Size(45, 35);
             this.bt_tool1.TabIndex = 133;
-            this.bt_tool1.Text = "TOOL1";
             this.bt_tool1.UseVisualStyleBackColor = true;
             this.bt_tool1.Click += new System.EventHandler(this.bt_tool1_Click);
             // 
             // bt_tool2
             // 
             this.bt_tool2.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_tool2.Image = global::FRTeachPendant.Properties.Resources.tptool2;
             this.bt_tool2.Location = new System.Drawing.Point(248, 152);
             this.bt_tool2.Margin = new System.Windows.Forms.Padding(2);
             this.bt_tool2.Name = "bt_tool2";
             this.bt_tool2.Size = new System.Drawing.Size(45, 35);
             this.bt_tool2.TabIndex = 134;
-            this.bt_tool2.Text = "TOOL2";
             this.bt_tool2.UseVisualStyleBackColor = true;
             this.bt_tool2.Click += new System.EventHandler(this.bt_tool2_Click);
             // 
             // bt_moveMenu
             // 
             this.bt_moveMenu.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_moveMenu.Image = global::FRTeachPendant.Properties.Resources.tpmovemenu;
             this.bt_moveMenu.Location = new System.Drawing.Point(248, 191);
             this.bt_moveMenu.Margin = new System.Windows.Forms.Padding(2);
             this.bt_moveMenu.Name = "bt_moveMenu";
             this.bt_moveMenu.Size = new System.Drawing.Size(45, 35);
             this.bt_moveMenu.TabIndex = 135;
-            this.bt_moveMenu.Text = "MOVEM";
             this.bt_moveMenu.UseVisualStyleBackColor = true;
             this.bt_moveMenu.Click += new System.EventHandler(this.bt_moveMenu_Click);
             // 
             // bt_setup
             // 
             this.bt_setup.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_setup.Image = global::FRTeachPendant.Properties.Resources.tpsetup;
             this.bt_setup.Location = new System.Drawing.Point(248, 230);
             this.bt_setup.Margin = new System.Windows.Forms.Padding(2);
             this.bt_setup.Name = "bt_setup";
             this.bt_setup.Size = new System.Drawing.Size(45, 35);
             this.bt_setup.TabIndex = 136;
-            this.bt_setup.Text = "SETUP";
             this.bt_setup.UseVisualStyleBackColor = true;
             this.bt_setup.Click += new System.EventHandler(this.bt_setup_Click);
             // 
@@ -834,7 +843,7 @@
             // 
             this.bt_step.Font = new System.Drawing.Font("宋体", 6.5F);
             this.bt_step.Image = global::FRTeachPendant.Properties.Resources.tpstep;
-            this.bt_step.Location = new System.Drawing.Point(299, 77);
+            this.bt_step.Location = new System.Drawing.Point(248, 77);
             this.bt_step.Margin = new System.Windows.Forms.Padding(2);
             this.bt_step.Name = "bt_step";
             this.bt_step.Size = new System.Drawing.Size(45, 35);
@@ -845,12 +854,12 @@
             // bt_status
             // 
             this.bt_status.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_status.Image = global::FRTeachPendant.Properties.Resources.tpstatus;
             this.bt_status.Location = new System.Drawing.Point(248, 269);
             this.bt_status.Margin = new System.Windows.Forms.Padding(2);
             this.bt_status.Name = "bt_status";
             this.bt_status.Size = new System.Drawing.Size(45, 35);
             this.bt_status.TabIndex = 137;
-            this.bt_status.Text = "STATUS";
             this.bt_status.UseVisualStyleBackColor = true;
             this.bt_status.Click += new System.EventHandler(this.bt_status_Click);
             // 
@@ -869,60 +878,60 @@
             // bt_fctn
             // 
             this.bt_fctn.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_fctn.Image = global::FRTeachPendant.Properties.Resources.tpfctn;
             this.bt_fctn.Location = new System.Drawing.Point(353, 31);
             this.bt_fctn.Margin = new System.Windows.Forms.Padding(2);
             this.bt_fctn.Name = "bt_fctn";
             this.bt_fctn.Size = new System.Drawing.Size(45, 35);
             this.bt_fctn.TabIndex = 165;
-            this.bt_fctn.Text = "FCTN";
             this.bt_fctn.UseVisualStyleBackColor = true;
             this.bt_fctn.Click += new System.EventHandler(this.bt_fctn_Click);
             // 
             // bt_coord
             // 
             this.bt_coord.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_coord.Image = global::FRTeachPendant.Properties.Resources.tpcoord;
             this.bt_coord.Location = new System.Drawing.Point(299, 152);
             this.bt_coord.Margin = new System.Windows.Forms.Padding(2);
             this.bt_coord.Name = "bt_coord";
             this.bt_coord.Size = new System.Drawing.Size(45, 35);
             this.bt_coord.TabIndex = 138;
-            this.bt_coord.Text = "COORD";
             this.bt_coord.UseVisualStyleBackColor = true;
             this.bt_coord.Click += new System.EventHandler(this.bt_coord_Click);
             // 
             // bt_data
             // 
             this.bt_data.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_data.Image = global::FRTeachPendant.Properties.Resources.tpdata;
             this.bt_data.Location = new System.Drawing.Point(286, 31);
             this.bt_data.Margin = new System.Windows.Forms.Padding(2);
             this.bt_data.Name = "bt_data";
             this.bt_data.Size = new System.Drawing.Size(45, 35);
             this.bt_data.TabIndex = 164;
-            this.bt_data.Text = "DATA";
             this.bt_data.UseVisualStyleBackColor = true;
             this.bt_data.Click += new System.EventHandler(this.bt_data_Click);
             // 
             // bt_group
             // 
             this.bt_group.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_group.Image = global::FRTeachPendant.Properties.Resources.tpgroup;
             this.bt_group.Location = new System.Drawing.Point(299, 191);
             this.bt_group.Margin = new System.Windows.Forms.Padding(2);
             this.bt_group.Name = "bt_group";
             this.bt_group.Size = new System.Drawing.Size(45, 35);
             this.bt_group.TabIndex = 139;
-            this.bt_group.Text = "GROUP";
             this.bt_group.UseVisualStyleBackColor = true;
             this.bt_group.Click += new System.EventHandler(this.bt_group_Click);
             // 
             // bt_edit
             // 
             this.bt_edit.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_edit.Image = global::FRTeachPendant.Properties.Resources.tpedit;
             this.bt_edit.Location = new System.Drawing.Point(219, 31);
             this.bt_edit.Margin = new System.Windows.Forms.Padding(2);
             this.bt_edit.Name = "bt_edit";
             this.bt_edit.Size = new System.Drawing.Size(45, 35);
             this.bt_edit.TabIndex = 163;
-            this.bt_edit.Text = "EDIT";
             this.bt_edit.UseVisualStyleBackColor = true;
             this.bt_edit.Click += new System.EventHandler(this.bt_edit_Click);
             // 
@@ -941,12 +950,12 @@
             // bt_select
             // 
             this.bt_select.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_select.Image = global::FRTeachPendant.Properties.Resources.tpselect;
             this.bt_select.Location = new System.Drawing.Point(152, 31);
             this.bt_select.Margin = new System.Windows.Forms.Padding(2);
             this.bt_select.Name = "bt_select";
             this.bt_select.Size = new System.Drawing.Size(45, 35);
             this.bt_select.TabIndex = 162;
-            this.bt_select.Text = "SELECT";
             this.bt_select.UseVisualStyleBackColor = true;
             this.bt_select.Click += new System.EventHandler(this.bt_select_Click);
             // 
@@ -965,12 +974,12 @@
             // bt_menu
             // 
             this.bt_menu.Font = new System.Drawing.Font("宋体", 7F);
+            this.bt_menu.Image = global::FRTeachPendant.Properties.Resources.tpmenu;
             this.bt_menu.Location = new System.Drawing.Point(85, 31);
             this.bt_menu.Margin = new System.Windows.Forms.Padding(2);
             this.bt_menu.Name = "bt_menu";
             this.bt_menu.Size = new System.Drawing.Size(45, 35);
             this.bt_menu.TabIndex = 161;
-            this.bt_menu.Text = "MENU";
             this.bt_menu.UseVisualStyleBackColor = true;
             this.bt_menu.Click += new System.EventHandler(this.bt_menu_Click);
             // 
@@ -1002,7 +1011,7 @@
             // 
             this.bt_enter.Font = new System.Drawing.Font("宋体", 6.5F);
             this.bt_enter.Image = global::FRTeachPendant.Properties.Resources.tpentereg;
-            this.bt_enter.Location = new System.Drawing.Point(248, 77);
+            this.bt_enter.Location = new System.Drawing.Point(299, 77);
             this.bt_enter.Margin = new System.Windows.Forms.Padding(2);
             this.bt_enter.Name = "bt_enter";
             this.bt_enter.Size = new System.Drawing.Size(45, 35);
@@ -1047,7 +1056,7 @@
             this.MinimumSize = new System.Drawing.Size(700, 550);
             this.Name = "mainForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "TeachPendantV26.08.22";
+            this.Text = "TeachPendantV26.12.09";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.mainForm_FormClosing);
             this.Load += new System.EventHandler(this.mainForm_Load);
             this.pnCGTP.ResumeLayout(false);

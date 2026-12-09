@@ -9,6 +9,8 @@
     <RootNamespace>FRTeachPendant</RootNamespace>
     <AssemblyName>FRiPendant</AssemblyName>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <!-- Required for non-string .resx resources with the current .NET SDK. -->
+    <GenerateResourceUsePreserializedResources Condition="Exists('..\packages\System.Resources.Extensions.4.6.0\lib\netstandard2.0\System.Resources.Extensions.dll')">true</GenerateResourceUsePreserializedResources>
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
@@ -90,6 +92,26 @@
     <Reference Include="System.Data" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Net.Http" />
+    <Reference Include="System.Resources.Extensions" Condition="Exists('..\packages\System.Resources.Extensions.4.6.0\lib\netstandard2.0\System.Resources.Extensions.dll')">
+      <HintPath>..\packages\System.Resources.Extensions.4.6.0\lib\netstandard2.0\System.Resources.Extensions.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Memory" Condition="Exists('..\packages\System.Memory.4.5.4\lib\net461\System.Memory.dll')">
+      <HintPath>..\packages\System.Memory.4.5.4\lib\net461\System.Memory.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Buffers" Condition="Exists('..\packages\System.Buffers.4.5.1\lib\net461\System.Buffers.dll')">
+      <HintPath>..\packages\System.Buffers.4.5.1\lib\net461\System.Buffers.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Numerics.Vectors" Condition="Exists('..\packages\System.Numerics.Vectors.4.5.0\lib\net46\System.Numerics.Vectors.dll')">
+      <HintPath>..\packages\System.Numerics.Vectors.4.5.0\lib\net46\System.Numerics.Vectors.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Runtime.CompilerServices.Unsafe" Condition="Exists('..\packages\System.Runtime.CompilerServices.Unsafe.4.5.3\lib\net461\System.Runtime.CompilerServices.Unsafe.dll')">
+      <HintPath>..\packages\System.Runtime.CompilerServices.Unsafe.4.5.3\lib\net461\System.Runtime.CompilerServices.Unsafe.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml.Linq" />
   </ItemGroup>
@@ -399,6 +421,25 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="res\TPicon\tpzpos.gif" />
+    <None Include="res\TPicon\tpdata.gif" />
+    <None Include="res\TPicon\tpf1.gif" />
+    <None Include="res\TPicon\tpf2.gif" />
+    <None Include="res\TPicon\tpf3.gif" />
+    <None Include="res\TPicon\tpf4.gif" />
+    <None Include="res\TPicon\tpf5.gif" />
+    <None Include="res\TPicon\tpprev.gif" />
+    <None Include="res\TPicon\tpnext.gif" />
+    <None Include="res\TPicon\tpmenu.gif" />
+    <None Include="res\TPicon\tpedit.gif" />
+    <None Include="res\TPicon\tpselect.gif" />
+    <None Include="res\TPicon\tpfctn.gif" />
+    <None Include="res\TPicon\tpposn.gif" />
+    <None Include="res\TPicon\tpio.gif" />
+    <None Include="res\TPicon\tptool1.gif" />
+    <None Include="res\TPicon\tptool2.gif" />
+    <None Include="res\TPicon\tpmovemenu.gif" />
+    <None Include="res\TPicon\tpsetup.gif" />
+    <None Include="res\TPicon\tpstatus.gif" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="favicon.ico" />

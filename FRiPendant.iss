@@ -1,5 +1,5 @@
 #define MyAppName "FRiPendant"
-#define MyAppVersion "2026.08.22"
+#define MyAppVersion "2026.12.09"
 #define MyAppPublisher "Zhao,Mengkang"
 #define MyAppExeName "FRiPendant.exe"
 
@@ -26,6 +26,9 @@ SolidCompression=yes
 WizardStyle=classic
 SetupIconFile=icon\FRiPendant.ico
 
+; Only English is available; do not show a language selection dialog.
+ShowLanguageDialog=no
+
 ; Try to close the running application before replacing files.
 CloseApplications=yes
 RestartApplications=no
@@ -33,16 +36,79 @@ RestartApplications=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+; Custom messages used by the wizard pages and scripted dialogs.
+[CustomMessages]
+english.UifRestoredInstall=Previous selection restored. UIF will be installed and registered again.
+english.UifRestoredSkip=Previous selection restored. UIF will be skipped; controls installed by ROBOGUIDE will be used.
+english.UifNoRoboguide=ROBOGUIDE was not detected. Keep this option selected to install and register UIF.
+english.UifRoboguideDetected=ROBOGUIDE was detected. Keep UIF unchecked to use the controls installed by ROBOGUIDE.
+english.UifTitle=FANUC UIF Controls
+english.UifSubTitle=UIF controls are used by the IE CGTP ECHO page.
+english.UifOption=Install and register FANUC UIF controls
+english.OcxTitle=OCX Component Registration
+english.OcxSubTitle=Some registered OCX components have older versions.
+english.OcxDesc=Select the components that should be registered again.
+english.ForceRegPrefix=Force register
+english.CurrentVersion=(current version:
+english.VersionSuffix=.x)
+english.Vc2008NotFound=The VC++ 2008 Redistributable installer was not found:
+english.Vc2008StartFail=Failed to start the VC++ 2008 Redistributable installer.
+english.Vc2008Failed=VC++ 2008 Redistributable installation failed. Error code:
+english.InstallingVc2008=Installing Microsoft Visual C++ 2008 Redistributable...
+english.Vc2013NotFound=The VC++ 2013 Redistributable installer was not found:
+english.Vc2013StartFail=Failed to start the VC++ 2013 Redistributable installer.
+english.Vc2013Failed=VC++ 2013 Redistributable installation failed. Error code:
+english.InstallingVc2013=Installing Microsoft Visual C++ 2013 Redistributable...
+english.Vc2022NotFound=The VC++ 2015-2022 Redistributable installer was not found:
+english.Vc2022StartFail=Failed to start the VC++ 2015-2022 Redistributable installer.
+english.Vc2022Failed=VC++ 2015-2022 Redistributable installation failed. Error code:
+english.InstallingVc2022=Installing Microsoft Visual C++ 2015-2022 Redistributable...
+english.InstallingWebView2=Installing Microsoft Edge WebView2 Runtime...
+english.RegisteringUif=Registering FANUC UIF controls...
+english.OcxNotFound=The OCX file was not found:
+english.RegsvrStartFail=Failed to start regsvr32.exe for:
+english.OcxRegFailed=OCX registration failed. Error code:
+english.DotNetRequired=Microsoft .NET Framework 4.7.2 or later is required.
+english.DotNetInstall=Install it and run this setup again.
+english.CleaningUp=Cleaning up runtime installer files...
+english.InstallCompleted=Installation completed.
+english.UifRegFailed1=Some FANUC UIF components could not be registered.
+english.UifRegFailed2=Installation completed, but the teach pendant screen may not display correctly.
+english.UifRegFailed3=Please run the installer again and choose Repair.
+english.WebView2Warn1=Microsoft Edge WebView2 Runtime was not installed or repaired.
+english.WebView2Warn2=Installation completed. R-50iA screens may not display until WebView2 Runtime is available.
+
 [Files]
 ; Main application files.
 Source: "FRTeachPendant\bin\Release\*"; \
   DestDir: "{app}\bin"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
 
-; OCX components and related UI files.
+; FANUC UIF files. Installed only when the user keeps the UIF option selected.
+; Runtime dependencies are intentionally kept outside Support\UIF; each runtime
+; family has its own directory under Support.
 Source: "Support\UIF\*"; \
   DestDir: "{app}\Support\UIF"; \
-  Flags: ignoreversion recursesubdirs createallsubdirs
+  Flags: ignoreversion recursesubdirs createallsubdirs; \
+  Check: ShouldInstallUif
+
+; Visual Basic 6 runtime.
+Source: "Support\VB6\*"; \
+  DestDir: "{app}\Support\VB6"; \
+  Flags: ignoreversion; \
+  Check: ShouldInstallUif
+
+; MFC42 runtime.
+Source: "Support\MFC42\*"; \
+  DestDir: "{app}\Support\MFC42"; \
+  Flags: ignoreversion; \
+  Check: ShouldInstallUif
+
+; FANUC UserAppSettings dependency used by frtpdevice.dll.
+Source: "Support\FANUCUserAppSettings\*"; \
+  DestDir: "{app}\Support\FANUCUserAppSettings"; \
+  Flags: ignoreversion; \
+  Check: ShouldInstallUif
 
 ; KAREL project files.
 Source: "KarelProject\release\*"; \
@@ -50,18 +116,25 @@ Source: "KarelProject\release\*"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; VC++ 2008 Redistributable installer.
-Source: "Support\VC\VC2008\*"; \
+Source: "Support\VC2008\*"; \
   DestDir: "{app}\Support\VC2008"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; VC++ 2013 Redistributable installer.
-Source: "Support\VC\VC2013\*"; \
+Source: "Support\VC2013\*"; \
   DestDir: "{app}\Support\VC2013"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
 
+; VC++ 2015-2022 Redistributable installer. Required by mfc140u.dll,
+; MSVCP140.dll and VCRUNTIME140.dll used by the current UIF controls.
+Source: "Support\VC2022\*"; \
+  DestDir: "{app}\Support\VC2022"; \
+  Flags: ignoreversion recursesubdirs createallsubdirs; \
+  Check: ShouldInstallUif
+
 ; Microsoft Edge WebView2 Runtime installer.
-Source: "Support\webview2\MicrosoftEdgeWebview2Setup.exe"; \
-  DestDir: "{app}\Support\webview2"; \
+Source: "Support\WebView2\MicrosoftEdgeWebview2Setup.exe"; \
+  DestDir: "{app}\Support\WebView2"; \
   Flags: ignoreversion
 
 [Icons]
@@ -88,6 +161,18 @@ const
   { Microsoft Edge WebView2 Runtime client ID. }
   WebView2ClientId = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
 
+  { Persisted UIF choice so Repair/重修沿用之前的选择。 }
+  UifChoiceUserKey = 'Software\FRTeachPendant';
+  UifChoiceMachineKey = 'SOFTWARE\FRTeachPendant';
+  UifChoiceValueName = 'InstallUIF';
+
+  { Firewall rule names. Keeping them fixed lets us remove stale rules,
+    including old inbound rules created by earlier installs, before adding
+    exactly one outbound rule of each. }
+  FirewallAppRule = 'FRiPendant';
+  FirewallPort80Rule = 'FRiPendant TCP 80';
+  FirewallPort21Rule = 'FRiPendant TCP 21';
+
 var
   OcxForceRegPage: TInputOptionWizardPage;
 
@@ -98,6 +183,19 @@ var
 
   { Indicates whether a fatal installation error occurred. }
   InstallationFailed: Boolean;
+
+  { UIF installation option page and checkbox index. }
+  UifPage: TInputOptionWizardPage;
+  UifCheckIndex: Integer;
+
+  { Default UIF selection when ROBOGUIDE is not installed. }
+  InstallUifByDefault: Boolean;
+
+  { Non-fatal UIF registration failures during install or repair. }
+  UifRegistrationFailures: Integer;
+
+  { Non-fatal WebView2 installation/repair warning. }
+  WebView2InstallWarning: Boolean;
 
 
 { Returns the registered path of an OCX component. }
@@ -164,14 +262,161 @@ begin
 end;
 
 
-{ Creates the OCX re-registration page when an older OCX version is detected. }
+{ ROBOGUIDE registers several FANUC keys. Any of these indicates that the UIF
+  controls are already provided by ROBOGUIDE, so UIF installation is optional. }
+function IsRoboguideInstalled(): Boolean;
+begin
+  Result :=
+    RegKeyExists(HKLM32, 'SOFTWARE\FANUC\ROBOGUIDE') or
+    RegKeyExists(HKLM64, 'SOFTWARE\FANUC\ROBOGUIDE') or
+    RegKeyExists(HKLM32, 'SOFTWARE\FANUC\FANUC ROBOGUIDE') or
+    RegKeyExists(HKLM64, 'SOFTWARE\FANUC\FANUC ROBOGUIDE') or
+    RegKeyExists(HKCU, 'SOFTWARE\FANUC\ROBOGUIDE');
+end;
+
+
+{ Returns the current selection of the UIF checkbox. }
+function ShouldInstallUif(): Boolean;
+begin
+  if (UifPage <> nil) and (UifCheckIndex >= 0) then
+    Result := UifPage.Values[UifCheckIndex]
+  else
+    Result := InstallUifByDefault;
+end;
+
+
+{ Reads the UIF choice saved by a previous installation. Repair mode uses it
+  so the previous decision is not silently changed. }
+function ReadStoredInstallUifChoice(var Value: Boolean): Boolean;
+var
+  DwordValue: Cardinal;
+begin
+  Result := False;
+
+  if RegQueryDWordValue(
+       HKCU,
+       UifChoiceUserKey,
+       UifChoiceValueName,
+       DwordValue) then
+  begin
+    Value := DwordValue <> 0;
+    Result := True;
+    Exit;
+  end;
+
+  if RegQueryDWordValue(
+       HKLM32,
+       UifChoiceMachineKey,
+       UifChoiceValueName,
+       DwordValue) then
+  begin
+    Value := DwordValue <> 0;
+    Result := True;
+  end;
+end;
+
+
+{ Stores the UIF choice for later Repair/修复 runs. }
+procedure StoreInstallUifChoice(Value: Boolean);
+var
+  DwordValue: Cardinal;
+begin
+  if Value then
+    DwordValue := 1
+  else
+    DwordValue := 0;
+
+  RegWriteDWordValue(
+    HKCU,
+    UifChoiceUserKey,
+    UifChoiceValueName,
+    DwordValue);
+
+  RegWriteDWordValue(
+    HKLM32,
+    UifChoiceMachineKey,
+    UifChoiceValueName,
+    DwordValue);
+end;
+
+
+{ .NET Framework 4.7.2 is required by FRiPendant and the WebView2 assembly. }
+function IsDotNet472OrLater(): Boolean;
+var
+  Release: Cardinal;
+begin
+  Result := False;
+
+  if RegQueryDWordValue(
+       HKLM32,
+       'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full',
+       'Release',
+       Release) and (Release >= 379893) then
+  begin
+    Result := True;
+    Exit;
+  end;
+
+  if RegQueryDWordValue(
+       HKLM64,
+       'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full',
+       'Release',
+       Release) then
+    Result := Release >= 379893;
+end;
+
+
+{ Creates the UIF option page and the optional OCX re-registration page. }
 procedure InitializeWizard();
 var
   MajorVersion: Cardinal;
   RegisteredPath: String;
   NeedOcxPage: Boolean;
+  UifDescription: String;
+  StoredChoice: Boolean;
+  ChoiceStored: Boolean;
 begin
   InstallationFailed := False;
+  UifRegistrationFailures := 0;
+  WebView2InstallWarning := False;
+
+  UifPage := nil;
+  UifCheckIndex := -1;
+
+  ChoiceStored := ReadStoredInstallUifChoice(StoredChoice);
+  if ChoiceStored then
+    InstallUifByDefault := StoredChoice
+  else
+    InstallUifByDefault := not IsRoboguideInstalled();
+
+  if ChoiceStored then
+  begin
+    if InstallUifByDefault then
+      UifDescription := CustomMessage('UifRestoredInstall')
+    else
+      UifDescription := CustomMessage('UifRestoredSkip');
+  end
+  else if InstallUifByDefault then
+    UifDescription := CustomMessage('UifNoRoboguide')
+  else
+    UifDescription := CustomMessage('UifRoboguideDetected');
+
+  UifPage := CreateInputOptionPage(
+    wpSelectComponents,
+    CustomMessage('UifTitle'),
+    CustomMessage('UifSubTitle'),
+    UifDescription,
+    False,
+    False);
+
+  UifCheckIndex := UifPage.Add(
+    CustomMessage('UifOption'));
+
+  UifPage.Values[UifCheckIndex] := InstallUifByDefault;
+
+  { When ROBOGUIDE is present, skip the old-version force-registration page. }
+  if not InstallUifByDefault then
+    Exit;
 
   OcxCheckIndex1 := -1;
   OcxCheckIndex2 := -1;
@@ -208,9 +453,9 @@ begin
 
   OcxForceRegPage := CreateInputOptionPage(
     wpSelectComponents,
-    'OCX Component Registration',
-    'Some registered OCX components have older versions.',
-    'Select the components that should be registered again.',
+    CustomMessage('OcxTitle'),
+    CustomMessage('OcxSubTitle'),
+    CustomMessage('OcxDesc'),
     False,
     False);
 
@@ -222,8 +467,9 @@ begin
      (MajorVersion < OcxVersionRequired) then
   begin
     OcxCheckIndex1 := OcxForceRegPage.Add(
-      'Force register fripendant.ocx (current version: ' +
-      IntToStr(MajorVersion) + '.x)');
+      CustomMessage('ForceRegPrefix') + ' fripendant.ocx ' +
+      CustomMessage('CurrentVersion') + ' ' +
+      IntToStr(MajorVersion) + CustomMessage('VersionSuffix'));
 
     OcxForceRegPage.Values[OcxCheckIndex1] := True;
   end;
@@ -236,8 +482,9 @@ begin
      (MajorVersion < OcxVersionRequired) then
   begin
     OcxCheckIndex2 := OcxForceRegPage.Add(
-      'Force register fripcontrols.ocx (current version: ' +
-      IntToStr(MajorVersion) + '.x)');
+      CustomMessage('ForceRegPrefix') + ' fripcontrols.ocx ' +
+      CustomMessage('CurrentVersion') + ' ' +
+      IntToStr(MajorVersion) + CustomMessage('VersionSuffix'));
 
     OcxForceRegPage.Values[OcxCheckIndex2] := True;
   end;
@@ -250,8 +497,9 @@ begin
      (MajorVersion < OcxVersionRequired) then
   begin
     OcxCheckIndex3 := OcxForceRegPage.Add(
-      'Force register frtreeview.ocx (current version: ' +
-      IntToStr(MajorVersion) + '.x)');
+      CustomMessage('ForceRegPrefix') + ' frtreeview.ocx ' +
+      CustomMessage('CurrentVersion') + ' ' +
+      IntToStr(MajorVersion) + CustomMessage('VersionSuffix'));
 
     OcxForceRegPage.Values[OcxCheckIndex3] := True;
   end;
@@ -292,6 +540,64 @@ begin
 end;
 
 
+{ Removes every FRiPendant firewall rule, including stale duplicates left
+  behind by earlier installs or repairs. netsh deletes all rules matching
+  the given name, so this is also the cleanup path for old rule variants. }
+procedure RemoveFirewallRules();
+var
+  ResultCode: Integer;
+begin
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallAppRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallPort80Rule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallPort21Rule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+
+{ Creates exactly one firewall rule for the application and one per remote
+  port. FRiPendant is the client and connects out to the robot controller,
+  so these must be outbound (dir=out) rules. Called on every install/repair:
+  deleting first guarantees no duplicates and removes old inbound rules. }
+procedure EnsureFirewallRules();
+var
+  ResultCode: Integer;
+  AppExe: String;
+begin
+  RemoveFirewallRules();
+
+  AppExe := ExpandConstant('{app}\bin\{#MyAppExeName}');
+
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallAppRule +
+    '" dir=out action=allow program="' + AppExe +
+    '" enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { TCP 80 - ECHO pages on the robot controller (remote port). }
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallPort80Rule +
+    '" dir=out action=allow protocol=TCP remoteport=80 enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { TCP 21 - FTP Utilities on the robot controller (remote port). }
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallPort21Rule +
+    '" dir=out action=allow protocol=TCP remoteport=21 enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+
 { Removes files, shortcuts, and firewall rules after a failed installation. }
 procedure CleanupFailedInstallation();
 var
@@ -299,18 +605,11 @@ var
   DesktopShortcut: String;
   StartMenuShortcut: String;
   UninstallShortcut: String;
-  ResultCode: Integer;
 begin
   AppPath := ExpandConstant('{app}');
 
-  { Remove the firewall rule created by the installer. }
-  Exec(
-    'netsh.exe',
-    'advfirewall firewall delete rule name="FRiPendant"',
-    '',
-    SW_HIDE,
-    ewWaitUntilTerminated,
-    ResultCode);
+  { Remove every firewall rule created by the installer. }
+  RemoveFirewallRules();
 
   { Remove the desktop shortcut. }
   DesktopShortcut := ExpandConstant(
@@ -362,7 +661,7 @@ begin
   if not FileExists(InstallerPath) then
   begin
     MsgBox(
-      'The VC++ 2008 Redistributable installer was not found:' + #13#10 + InstallerPath,
+      CustomMessage('Vc2008NotFound') + #13#10 + InstallerPath,
       mbError,
       MB_OK);
 
@@ -372,7 +671,7 @@ begin
   end;
 
   WizardForm.StatusLabel.Caption :=
-    'Installing Microsoft Visual C++ 2008 Redistributable...';
+    CustomMessage('InstallingVc2008');
   WizardForm.Refresh;
 
   if not Exec(
@@ -384,7 +683,7 @@ begin
        ResultCode) then
   begin
     MsgBox(
-      'Failed to start the VC++ 2008 Redistributable installer.',
+      CustomMessage('Vc2008StartFail'),
       mbError,
       MB_OK);
 
@@ -396,7 +695,7 @@ begin
   if not IsSuccessfulRuntimeResult(ResultCode) then
   begin
     MsgBox(
-      'VC++ 2008 Redistributable installation failed. Error code: ' +
+      CustomMessage('Vc2008Failed') + ' ' +
       IntToStr(ResultCode),
       mbError,
       MB_OK);
@@ -420,7 +719,7 @@ begin
   if not FileExists(InstallerPath) then
   begin
     MsgBox(
-      'The VC++ 2013 Redistributable installer was not found:' + #13#10 + InstallerPath,
+      CustomMessage('Vc2013NotFound') + #13#10 + InstallerPath,
       mbError,
       MB_OK);
 
@@ -430,7 +729,7 @@ begin
   end;
 
   WizardForm.StatusLabel.Caption :=
-    'Installing Microsoft Visual C++ 2013 Redistributable...';
+    CustomMessage('InstallingVc2013');
   WizardForm.Refresh;
 
   if not Exec(
@@ -442,7 +741,7 @@ begin
        ResultCode) then
   begin
     MsgBox(
-      'Failed to start the VC++ 2013 Redistributable installer.',
+      CustomMessage('Vc2013StartFail'),
       mbError,
       MB_OK);
 
@@ -454,7 +753,65 @@ begin
   if not IsSuccessfulRuntimeResult(ResultCode) then
   begin
     MsgBox(
-      'VC++ 2013 Redistributable installation failed. Error code: ' +
+      CustomMessage('Vc2013Failed') + ' ' +
+      IntToStr(ResultCode),
+      mbError,
+      MB_OK);
+
+    MarkInstallationAsFailed();
+    CleanupFailedInstallation();
+    Abort;
+  end;
+end;
+
+
+{ Installs VC++ 2015-2022 Redistributable when UIF controls are installed. }
+procedure InstallVC2022();
+var
+  ResultCode: Integer;
+  InstallerPath: String;
+begin
+  InstallerPath := ExpandConstant(
+    '{app}\Support\VC2022\vcredist.x86.exe');
+
+  if not FileExists(InstallerPath) then
+  begin
+    MsgBox(
+      CustomMessage('Vc2022NotFound') + #13#10 + InstallerPath,
+      mbError,
+      MB_OK);
+
+    MarkInstallationAsFailed();
+    CleanupFailedInstallation();
+    Abort;
+  end;
+
+  WizardForm.StatusLabel.Caption :=
+    CustomMessage('InstallingVc2022');
+  WizardForm.Refresh;
+
+  if not Exec(
+       InstallerPath,
+       '/install /quiet /norestart',
+       '',
+       SW_HIDE,
+       ewWaitUntilTerminated,
+       ResultCode) then
+  begin
+    MsgBox(
+      CustomMessage('Vc2022StartFail'),
+      mbError,
+      MB_OK);
+
+    MarkInstallationAsFailed();
+    CleanupFailedInstallation();
+    Abort;
+  end;
+
+  if not IsSuccessfulRuntimeResult(ResultCode) then
+  begin
+    MsgBox(
+      CustomMessage('Vc2022Failed') + ' ' +
       IntToStr(ResultCode),
       mbError,
       MB_OK);
@@ -509,78 +866,168 @@ begin
 end;
 
 
-{ Installs and verifies WebView2 when it is not installed. }
+{ Installs WebView2 only when it is not already installed.
+
+  Running the Evergreen bootstrapper over an existing or phantom WebView2
+  registration may fail with 0x80040C01. We therefore do not force it on
+  every setup/repair run. WebView2 startup problems are handled by the
+  application's own recovery logic. }
 procedure InstallWebView2IfNeeded();
 var
   InstallerPath: String;
   ResultCode: Integer;
 begin
   if IsWebView2RuntimeInstalled() then
+  begin
+    Log('WebView2 Runtime is already installed; skipping bootstrapper.');
     Exit;
+  end;
 
   InstallerPath := ExpandConstant(
-    '{app}\Support\webview2\MicrosoftEdgeWebview2Setup.exe');
+    '{app}\Support\WebView2\MicrosoftEdgeWebview2Setup.exe');
 
   if not FileExists(InstallerPath) then
   begin
-    MsgBox(
-      'The WebView2 Runtime installer was not found:' + #13#10 + InstallerPath,
-      mbError,
-      MB_OK);
-
-    MarkInstallationAsFailed();
-    CleanupFailedInstallation();
-    Abort;
+    Log('WebView2 Runtime installer not found: ' + InstallerPath);
+    WebView2InstallWarning := True;
+    Exit;
   end;
 
   WizardForm.StatusLabel.Caption :=
-    'Installing Microsoft Edge WebView2 Runtime...';
+    CustomMessage('InstallingWebView2');
   WizardForm.Refresh;
 
   if not Exec(
        InstallerPath,
+       '/silent /install /norestart',
        '',
-       '',
-       SW_SHOWNORMAL,
+       SW_HIDE,
        ewWaitUntilTerminated,
        ResultCode) then
   begin
-    MsgBox(
-      'Failed to start the WebView2 Runtime installer.',
-      mbError,
-      MB_OK);
-
-    MarkInstallationAsFailed();
-    CleanupFailedInstallation();
-    Abort;
+    Log('Failed to start WebView2 Runtime installer.');
+    WebView2InstallWarning := True;
+    Exit;
   end;
 
   { 0 means success; 3010 means success with reboot required. }
   if (ResultCode <> 0) and (ResultCode <> 3010) then
   begin
-    MsgBox(
-      'WebView2 Runtime installation failed. Error code: ' +
-      IntToStr(ResultCode),
-      mbError,
-      MB_OK);
-
-    MarkInstallationAsFailed();
-    CleanupFailedInstallation();
-    Abort;
+    Log('WebView2 Runtime installation failed. Error code: ' + IntToStr(ResultCode));
+    WebView2InstallWarning := True;
+    Exit;
   end;
 
-  { Verify that WebView2 was actually installed. }
   if not IsWebView2RuntimeInstalled() then
   begin
-    MsgBox(
-      'WebView2 Runtime installation could not be verified.',
-      mbError,
-      MB_OK);
-
-    MarkInstallationAsFailed();
-    CleanupFailedInstallation();
-    Abort;
+    Log('WebView2 Runtime installation completed but could not be verified.');
+    WebView2InstallWarning := True;
   end;
+end;
+
+
+{ Tries to register one self-registering UIF component. Registration failures
+  are non-fatal: setup completes and records the failure so Repair/修复 can be
+  run later. This mirrors how normal software repair works instead of forcing
+  a rollback for an optional COM component. }
+function TryRegisterUifComponent(const ComponentPath: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := False;
+
+  if not FileExists(ComponentPath) then
+  begin
+    Log('UIF registration skipped, file not found: ' + ComponentPath);
+    Exit;
+  end;
+
+  WizardForm.StatusLabel.Caption :=
+    CustomMessage('RegisteringUif');
+  WizardForm.Refresh;
+
+  if not Exec(
+       'regsvr32.exe',
+       '/s "' + ComponentPath + '"',
+       '',
+       SW_HIDE,
+       ewWaitUntilTerminated,
+       ResultCode) then
+  begin
+    Log('Failed to start regsvr32.exe for: ' + ComponentPath);
+    Exit;
+  end;
+
+  Result := ResultCode = 0;
+  if not Result then
+    Log('UIF registration failed, code ' + IntToStr(ResultCode) + ': ' + ComponentPath);
+end;
+
+
+{ Registers an additional self-registering UIF component when present. }
+procedure RegisterOptionalUifFile(const FileName: String);
+var
+  ComponentPath: String;
+begin
+  ComponentPath := ExpandConstant('{app}\Support\UIF\' + FileName);
+
+  if not FileExists(ComponentPath) then
+  begin
+    Log('Optional UIF component not found: ' + FileName);
+    Exit;
+  end;
+
+  if not TryRegisterUifComponent(ComponentPath) then
+    Inc(UifRegistrationFailures);
+end;
+
+
+{ VB6 and MFC42 runtime DLLs are self-registering in the iPendantControls
+  installer. They are installed under their own Support directories. }
+procedure RegisterUifRuntimeFiles();
+begin
+  if not TryRegisterUifComponent(
+       ExpandConstant('{app}\Support\VB6\msvbvm60.dll')) then
+    Inc(UifRegistrationFailures);
+
+  if not TryRegisterUifComponent(
+       ExpandConstant('{app}\Support\VB6\COMCAT.DLL')) then
+    Inc(UifRegistrationFailures);
+
+  if not TryRegisterUifComponent(
+       ExpandConstant('{app}\Support\MFC42\MFC42.DLL')) then
+    Inc(UifRegistrationFailures);
+
+  if not TryRegisterUifComponent(
+       ExpandConstant('{app}\Support\MFC42\MFC42U.DLL')) then
+    Inc(UifRegistrationFailures);
+end;
+
+
+{ iPendantControls "Shared UIF Self Reg" file group is registered first.
+  The "Shared UIF No Self Reg" files are only copied by the [Files] section. }
+procedure RegisterUifSelfRegisteredFiles();
+begin
+  { iPendantControls V9.30_B Shared UIF Self Reg group. }
+  if not TryRegisterUifComponent(
+       ExpandConstant('{app}\Support\UIF\fripendant.ocx')) then
+    Inc(UifRegistrationFailures);
+
+  if not TryRegisterUifComponent(
+       ExpandConstant('{app}\Support\UIF\fripcontrols.ocx')) then
+    Inc(UifRegistrationFailures);
+
+  if not TryRegisterUifComponent(
+       ExpandConstant('{app}\Support\UIF\frtreeview.ocx')) then
+    Inc(UifRegistrationFailures);
+
+  { Optional screen/device components. }
+  RegisterOptionalUifFile('frtpdevice.dll');
+  RegisterOptionalUifFile('frrnselect.ocx');
+  RegisterOptionalUifFile('FRVirtualCGTP.ocx');
+  RegisterOptionalUifFile('frvirtualtp.ocx');
+  RegisterOptionalUifFile('visionwebcontrols.ocx');
+  RegisterOptionalUifFile('FRImageDisplayW32.ocx');
 end;
 
 
@@ -596,7 +1043,7 @@ begin
   if not FileExists(OcxPath) then
   begin
     MsgBox(
-      'The OCX file was not found:' + #13#10 + OcxPath,
+      CustomMessage('OcxNotFound') + #13#10 + OcxPath,
       mbError,
       MB_OK);
 
@@ -622,7 +1069,7 @@ begin
        ResultCode) then
   begin
     MsgBox(
-      'Failed to start regsvr32.exe for:' + #13#10 +
+      CustomMessage('RegsvrStartFail') + #13#10 +
       OcxPath,
       mbError,
       MB_OK);
@@ -635,7 +1082,7 @@ begin
   if ResultCode <> 0 then
   begin
     MsgBox(
-      'OCX registration failed. Error code: ' +
+      CustomMessage('OcxRegFailed') + ' ' +
       IntToStr(ResultCode) + #13#10 +
       OcxPath,
       mbError,
@@ -651,50 +1098,51 @@ end;
 { Executes runtime installation, OCX registration, and cleanup. }
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  OcxPath1: String;
-  OcxPath2: String;
-  OcxPath3: String;
   CleanupPath: String;
 begin
   if CurStep <> ssPostInstall then
     Exit;
 
+  if not IsDotNet472OrLater() then
+  begin
+    MsgBox(
+      CustomMessage('DotNetRequired') + #13#10 +
+      CustomMessage('DotNetInstall'),
+      mbError,
+      MB_OK);
+
+    MarkInstallationAsFailed();
+    CleanupFailedInstallation();
+    Abort;
+  end;
+
   { Always install VC++ 2008 and VC++ 2013. }
   InstallVC2008();
   InstallVC2013();
 
-  { Register the first OCX component. }
-  OcxPath1 := ExpandConstant(
-    '{app}\Support\UIF\fripendant.ocx');
+  { Register only the UIF files selected by the user. The file groups and
+    registration behavior are taken from iPendantControls_V9.30_B and from
+    the self-registration exports of the additional UIF components. }
+  if ShouldInstallUif then
+  begin
+    InstallVC2022();
+    RegisterUifRuntimeFiles();
+    RegisterUifSelfRegisteredFiles();
+  end;
 
-  RegisterOcxIfNeeded(
-    OcxPath1,
-    TypeLibKey1,
-    IsForceChecked(OcxCheckIndex1));
-
-  { Register the second OCX component. }
-  OcxPath2 := ExpandConstant(
-    '{app}\Support\UIF\fripcontrols.ocx');
-
-  RegisterOcxIfNeeded(
-    OcxPath2,
-    TypeLibKey2,
-    IsForceChecked(OcxCheckIndex2));
-
-  { Register the third OCX component. }
-  OcxPath3 := ExpandConstant(
-    '{app}\Support\UIF\frtreeview.ocx');
-
-  RegisterOcxIfNeeded(
-    OcxPath3,
-    TypeLibKey3,
-    IsForceChecked(OcxCheckIndex3));
-    
-  { Install WebView2 only when it is missing. }
+  { Install or repair WebView2 Runtime. Re-running the bootstrapper also
+    repairs a damaged WebView2 COM registration (HRESULT 0x80080005). }
   InstallWebView2IfNeeded();
 
+  { Remember the choice so Repair/修复 keeps the same UIF state. }
+  StoreInstallUifChoice(ShouldInstallUif);
+
+  { Refresh firewall rules. Deleting first guarantees one rule per target
+    even after repeated installs or repairs. }
+  EnsureFirewallRules();
+
   WizardForm.StatusLabel.Caption :=
-    'Cleaning up runtime installer files...';
+    CustomMessage('CleaningUp');
   WizardForm.Refresh;
 
   { Remove VC++ 2008 installer files after installation. }
@@ -709,28 +1157,50 @@ begin
   if DirExists(CleanupPath) then
     DelTree(CleanupPath, True, True, True);
 
+  { Remove VC++ 2015-2022 installer files after installation. }
+  CleanupPath := ExpandConstant('{app}\Support\VC2022');
+
+  if DirExists(CleanupPath) then
+    DelTree(CleanupPath, True, True, True);
+
   { Remove WebView2 installer files after installation. }
-  CleanupPath := ExpandConstant('{app}\Support\webview2');
+  CleanupPath := ExpandConstant('{app}\Support\WebView2');
 
   if DirExists(CleanupPath) then
     DelTree(CleanupPath, True, True, True);
 
   WizardForm.StatusLabel.Caption :=
-    'Installation completed.';
+    CustomMessage('InstallCompleted');
   WizardForm.Refresh;
+
+  if ShouldInstallUif and (UifRegistrationFailures > 0) then
+    MsgBox(
+      CustomMessage('UifRegFailed1') + #13#10 +
+      CustomMessage('UifRegFailed2') + #13#10 +
+      CustomMessage('UifRegFailed3'),
+      mbError,
+      MB_OK);
+
+  if WebView2InstallWarning then
+    MsgBox(
+      CustomMessage('WebView2Warn1') + #13#10 +
+      CustomMessage('WebView2Warn2'),
+      mbError,
+      MB_OK);
+end;
+
+
+{ Removes the firewall rules when the application is uninstalled. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    RemoveFirewallRules();
 end;
 
 
 [Run]
-; Remove any existing firewall rule before creating a new one.
-Filename: "netsh.exe"; \
-  Parameters: "advfirewall firewall delete rule name=""FRiPendant"" program=""{app}\bin\{#MyAppExeName}"" dir=in"; \
-  Flags: runhidden waituntilterminated
-
-; Allow FRiPendant to receive inbound network connections.
-Filename: "netsh.exe"; \
-  Parameters: "advfirewall firewall add rule name=""FRiPendant"" dir=in action=allow program=""{app}\bin\{#MyAppExeName}"" enable=yes profile=domain,private,public"; \
-  Flags: runhidden waituntilterminated
+; Firewall rules are created in CurStepChanged (ssPostInstall) so every
+; install/repair removes stale rules first and leaves exactly one of each.
 
 ; Launch the application only after a successful installation.
 Filename: "{app}\bin\{#MyAppExeName}"; \
@@ -740,11 +1210,7 @@ Filename: "{app}\bin\{#MyAppExeName}"; \
 
 
 [UninstallRun]
-; Remove all firewall rules created for FRiPendant.
-Filename: "netsh.exe"; \
-  Parameters: "advfirewall firewall delete rule name=""FRiPendant"""; \
-  Flags: runhidden waituntilterminated; \
-  RunOnceId: "RemoveFRiPendantFirewallRule"
+; Firewall rules are removed in CurUninstallStepChanged (usPostUninstall).
 
 
 [UninstallDelete]

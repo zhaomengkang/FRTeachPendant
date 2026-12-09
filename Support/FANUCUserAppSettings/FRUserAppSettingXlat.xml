@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FRUserAppSettingXlat>
+   <RegXlat Name="FRVRC" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics Virtual Robot Controller"/>
+   <RegXlat Name="ROBOGUIDE" RegPath="HKLM\SOFTWARE\FANUC\ROBOGUIDE" SectionBaseName="SimPRO"/>
+   <RegXlat Name="Simpro" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics SimPRO"/>
+   <RegXlat Name="RCS" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics RCS Module"/>
+   <RegXlat Name="FAPT" RegPath="HKLM\SOFTWARE\FANUC\FANUC LADDER-III for Robot"/>
+   <RegXlat Name="OLPCPRO" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics OlpcPRO"/>
+   <RegXlat Name="PaintPro" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics PaintPRO"/>
+   <RegXlat Name="PCDKPlus" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics PCDK Plus"/>
+   <RegXlat Name="PCMCIA" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics PCMCIA Utility"/>
+   <RegXlat Name="RobCons" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics Robot Console"/>
+   <RegXlat Name="RobotManager" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics Robot Manager"/>
+   <RegXlat Name="RobotNeighborhood" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics Robot Neighborhood"/>
+   <RegXlat Name="PCDK" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics Robot Server"/>
+   <RegXlat Name="VirtualCGTP" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics Virtual CGTP"/>
+   <RegXlat Name="VirtualKCL" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics Virtual KCL"/>
+   <RegXlat Name="VirtualTP" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics Virtual TP"/>
+   <RegXlat Name="VisLoci" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics visLOCi"/>
+   <RegXlat Name="WeldPro" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics WeldPRO"/>
+   <RegXlat Name="WINOLPC" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics WinOLPC"/>
+   <RegXlat Name="WINTPE" RegPath="HKLM\SOFTWARE\FANUC\FANUC Robotics WinTPE"/>
+</FRUserAppSettingXlat>
