@@ -66,11 +66,24 @@ english.WebView2StartFail=Failed to start the WebView2 Runtime installer.
 english.WebView2Failed=WebView2 Runtime installation failed. Error code:
 english.WebView2VerifyFail=WebView2 Runtime installation completed but could not be verified.
 
+[Dirs]
+; The device library (devices.xml) is stored next to the executable in {app}\bin.
+; Grant write access so a standard user can persist configuration at runtime.
+Name: "{app}"; Permissions: users-modify
+
 [Files]
-; Main application files.
+; Main application files. The generated devices.xml is excluded here and
+; installed from the default template below on every run.
 Source: "FRTeachPendant\bin\Release\*"; \
+  Excludes: "devices.xml;robot_ip.txt"; \
   DestDir: "{app}\bin"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
+
+; Default empty device library. Overwritten on every install so the list
+; always starts with no devices.
+Source: "Config\devices.xml"; \
+  DestDir: "{app}\bin"; \
+  Flags: ignoreversion
 
 ; FANUC UIF files. Installed only when the user keeps the UIF option selected.
 ; Runtime dependencies are intentionally kept outside Support\UIF; each runtime
@@ -1083,11 +1096,42 @@ begin
 end;
 
 
+{ Deletes any existing device library and the obsolete robot_ip.txt before
+  files are installed. Both the executable-side file and the legacy
+  LocalAppData copy are removed so every install starts with the empty default
+  devices.xml and no old devices can be migrated back on first launch. }
+procedure ResetDeviceLibrary();
+var
+  DeviceConfigPath: String;
+  LegacyConfigPath: String;
+  LegacyIpPath: String;
+begin
+  DeviceConfigPath := ExpandConstant('{app}\bin\devices.xml');
+  if FileExists(DeviceConfigPath) then
+    DeleteFile(DeviceConfigPath);
+
+  LegacyConfigPath := ExpandConstant('{localappdata}\FRTeachPendant\devices.xml');
+  if FileExists(LegacyConfigPath) then
+    DeleteFile(LegacyConfigPath);
+
+  { The device manager no longer imports a single IP from this legacy file. }
+  LegacyIpPath := ExpandConstant('{app}\bin\robot_ip.txt');
+  if FileExists(LegacyIpPath) then
+    DeleteFile(LegacyIpPath);
+end;
+
+
 { Executes runtime installation, OCX registration, and cleanup. }
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   CleanupPath: String;
 begin
+  if CurStep = ssInstall then
+  begin
+    ResetDeviceLibrary();
+    Exit;
+  end;
+
   if CurStep <> ssPostInstall then
     Exit;
 
@@ -1250,5 +1294,8 @@ Filename: "{app}\bin\{#MyAppExeName}"; \
 
 
 [UninstallDelete]
+; Remove the obsolete single-IP file left by older versions.
+Type: files; Name: "{app}\bin\robot_ip.txt"
+
 ; Remove the complete application directory during uninstallation.
 Type: filesandordirs; Name: "{app}"

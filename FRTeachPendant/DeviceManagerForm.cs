@@ -1,0 +1,929 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Net.NetworkInformation;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace FRTeachPendant
+{
+    public partial class DeviceManagerForm : Form
+    {
+        private const int StatusColumnIndex = 0;
+
+        private readonly TreeView tvFolders = new TreeView();
+        private readonly DataGridView dgvDevices = new DataGridView();
+
+        private readonly Button btAddFolder = new Button();
+        private readonly Button btRenameFolder = new Button();
+        private readonly Button btDeleteFolder = new Button();
+        private readonly Button btAddDevice = new Button();
+        private readonly Button btEditDevice = new Button();
+        private readonly Button btDeleteDevice = new Button();
+
+        private readonly ContextMenuStrip folderMenu = new ContextMenuStrip();
+        private readonly ContextMenuStrip deviceMenu = new ContextMenuStrip();
+        private readonly System.Windows.Forms.Timer scanTimer = new System.Windows.Forms.Timer();
+        private readonly Dictionary<string, mainForm> openPendantForms = new Dictionary<string, mainForm>();
+
+        private DeviceLibraryData library;
+        private string currentFolderId = DeviceStore.RootFolderId;
+        private bool scanning;
+        private CancellationTokenSource scanCancellation;
+
+        private sealed class DragPayload
+        {
+            public bool IsFolder { get; set; }
+            public string Id { get; set; }
+        }
+
+        public DeviceManagerForm()
+        {
+            Text = "FRiPendant Device Manager V26.12.09";
+            Icon = LoadAppIcon();
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(980, 640);
+            MinimumSize = new Size(860, 560);
+            Font = new Font("Segoe UI", 9F);
+            BackColor = Color.FromArgb(247, 249, 252);
+
+            library = DeviceStore.Load();
+
+            BuildUi();
+            BuildFolderTree();
+            RefreshDeviceList();
+
+            scanTimer.Interval = 30000;
+            scanTimer.Tick += ScanTimer_Tick;
+            scanTimer.Start();
+
+            Shown += (s, e) => StartScan();
+            FormClosing += DeviceManagerForm_FormClosing;
+        }
+
+        #region UI
+
+        private void BuildUi()
+        {
+            Panel left = new Panel();
+            left.Dock = DockStyle.Left;
+            left.Width = 264;
+            left.Padding = new Padding(6, 6, 6, 6);
+            left.BackColor = Color.FromArgb(243, 246, 250);
+
+            Label folderCaption = new Label
+            {
+                Text = "Folders",
+                Dock = DockStyle.Top,
+                Height = 28,
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(52, 64, 84),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+
+            Panel folderButtons = new Panel();
+            folderButtons.Dock = DockStyle.Top;
+            folderButtons.Height = 36;
+            folderButtons.BackColor = left.BackColor;
+            btAddFolder.Text = "New folder";
+            btRenameFolder.Text = "Rename";
+            btDeleteFolder.Text = "Delete";
+            PlaceButton(btAddFolder, folderButtons, 0, 76);
+            PlaceButton(btRenameFolder, folderButtons, 1, 76);
+            PlaceButton(btDeleteFolder, folderButtons, 2, 76);
+            btAddFolder.Click += BtAddFolder_Click;
+            btRenameFolder.Click += BtRenameFolder_Click;
+            btDeleteFolder.Click += BtDeleteFolder_Click;
+            StyleToolButton(btAddFolder);
+            StyleToolButton(btRenameFolder);
+            StyleToolButton(btDeleteFolder);
+
+            tvFolders.Dock = DockStyle.Fill;
+            tvFolders.HideSelection = false;
+            tvFolders.AllowDrop = true;
+            tvFolders.BorderStyle = BorderStyle.None;
+            tvFolders.BackColor = left.BackColor;
+            tvFolders.ForeColor = Color.FromArgb(38, 50, 56);
+            tvFolders.Font = new Font("Segoe UI", 9F);
+            tvFolders.LineColor = Color.FromArgb(214, 223, 234);
+            tvFolders.AfterSelect += TvFolders_AfterSelect;
+            tvFolders.ContextMenuStrip = folderMenu;
+            tvFolders.NodeMouseClick += TvFolders_NodeMouseClick;
+            tvFolders.ItemDrag += TvFolders_ItemDrag;
+            tvFolders.DragEnter += TvFolders_DragEnter;
+            tvFolders.DragDrop += TvFolders_DragDrop;
+
+            left.Controls.Add(tvFolders);
+            left.Controls.Add(folderButtons);
+            left.Controls.Add(folderCaption);
+
+            folderMenu.Items.Add("Add subfolder", null, (s, e) => AddFolder(GetSelectedFolderId()));
+            folderMenu.Items.Add("Add device here", null, (s, e) => AddDevice());
+            folderMenu.Items.Add(new ToolStripSeparator());
+            folderMenu.Items.Add("Rename", null, (s, e) => RenameFolder());
+            folderMenu.Items.Add("Delete", null, (s, e) => DeleteFolder());
+
+            Panel right = new Panel();
+            right.Dock = DockStyle.Fill;
+            right.Padding = new Padding(6);
+            right.BackColor = Color.FromArgb(247, 249, 252);
+
+            Panel toolbar = new Panel();
+            toolbar.Dock = DockStyle.Top;
+            toolbar.Height = 42;
+            toolbar.BackColor = right.BackColor;
+            btAddDevice.Text = "Add device";
+            btEditDevice.Text = "Edit";
+            btDeleteDevice.Text = "Delete";
+            PlaceButton(btAddDevice, toolbar, 0, 78);
+            PlaceButton(btEditDevice, toolbar, 1, 78);
+            PlaceButton(btDeleteDevice, toolbar, 2, 78);
+
+            btAddDevice.Click += BtAddDevice_Click;
+            btEditDevice.Click += BtEditDevice_Click;
+            btDeleteDevice.Click += BtDeleteDevice_Click;
+            StyleToolButton(btAddDevice);
+            StyleToolButton(btEditDevice);
+            StyleToolButton(btDeleteDevice);
+
+            dgvDevices.Dock = DockStyle.Fill;
+            dgvDevices.AllowUserToAddRows = false;
+            dgvDevices.AllowUserToDeleteRows = false;
+            dgvDevices.ReadOnly = false;
+            dgvDevices.RowHeadersVisible = false;
+            dgvDevices.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            dgvDevices.MultiSelect = false;
+            dgvDevices.BackgroundColor = Color.White;
+            dgvDevices.GridColor = Color.FromArgb(229, 234, 240);
+            dgvDevices.BorderStyle = BorderStyle.None;
+            dgvDevices.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+            dgvDevices.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            dgvDevices.EnableHeadersVisualStyles = false;
+            dgvDevices.ColumnHeadersHeight = 30;
+            dgvDevices.RowTemplate.Height = 28;
+            dgvDevices.AllowUserToResizeRows = false;
+            dgvDevices.DefaultCellStyle.BackColor = Color.White;
+            dgvDevices.DefaultCellStyle.ForeColor = Color.FromArgb(38, 50, 56);
+            dgvDevices.DefaultCellStyle.SelectionBackColor = Color.FromArgb(220, 235, 255);
+            dgvDevices.DefaultCellStyle.SelectionForeColor = Color.FromArgb(31, 58, 95);
+            dgvDevices.DefaultCellStyle.Padding = new Padding(8, 0, 4, 0);
+            dgvDevices.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(250, 251, 253);
+            dgvDevices.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(243, 246, 250);
+            dgvDevices.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(74, 85, 104);
+            dgvDevices.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            dgvDevices.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(243, 246, 250);
+            dgvDevices.ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.FromArgb(74, 85, 104);
+            dgvDevices.ColumnHeadersDefaultCellStyle.Padding = new Padding(8, 0, 4, 0);
+            dgvDevices.MouseDown += DgvDevices_MouseDown;
+            dgvDevices.ContextMenuStrip = deviceMenu;
+
+            AddTextColumn("Status", 96);
+            AddTextColumn("Name", 170);
+            AddTextColumn("IP address", 130);
+            AddTextColumn("User", 100);
+
+            deviceMenu.Items.Add("Open teach pendant screen", null, (s, e) => OpenSelectedDevice());
+            deviceMenu.Items.Add(new ToolStripSeparator());
+            deviceMenu.Items.Add("Edit device", null, (s, e) => EditSelectedDevice());
+            deviceMenu.Items.Add("Delete device", null, (s, e) => DeleteSelectedDevice());
+
+            right.Controls.Add(dgvDevices);
+            right.Controls.Add(toolbar);
+
+            Panel divider = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 1,
+                BackColor = Color.FromArgb(217, 225, 234)
+            };
+
+            Controls.Add(right);
+            Controls.Add(divider);
+            Controls.Add(left);
+        }
+
+        private static void PlaceButton(Button button, Panel parent, int index, int width = 70)
+        {
+            int x = 6;
+            foreach (Control control in parent.Controls)
+            {
+                Button existing = control as Button;
+                if (existing != null)
+                    x = existing.Right + 6;
+            }
+            button.Size = new Size(width, 26);
+            button.Location = new Point(x, 8);
+            parent.Controls.Add(button);
+        }
+
+        private static void StyleToolButton(Button button)
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.UseVisualStyleBackColor = false;
+            button.Font = new Font("Segoe UI", 9F);
+            button.BackColor = Color.FromArgb(248, 250, 252);
+            button.ForeColor = Color.FromArgb(52, 64, 84);
+            button.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(241, 245, 249);
+            button.FlatAppearance.MouseDownBackColor = Color.FromArgb(226, 232, 240);
+        }
+
+        private void AddTextColumn(string header, int width)
+        {
+            DataGridViewTextBoxColumn column = new DataGridViewTextBoxColumn();
+            column.HeaderText = header;
+            column.Width = width;
+            column.ReadOnly = true;
+            column.SortMode = DataGridViewColumnSortMode.Automatic;
+            dgvDevices.Columns.Add(column);
+        }
+
+        #endregion
+
+        #region Folder management
+
+        private void BuildFolderTree()
+        {
+            tvFolders.Nodes.Clear();
+            TreeNode root = new TreeNode("All devices");
+            root.Tag = DeviceStore.RootFolderId;
+            root.NodeFont = new Font("Segoe UI", 9F, FontStyle.Bold);
+            tvFolders.Nodes.Add(root);
+
+            AddFolderNodes(root, string.Empty);
+            tvFolders.ExpandAll();
+
+            TreeNode select = FindFolderNode(tvFolders.Nodes, currentFolderId);
+            tvFolders.SelectedNode = select ?? root;
+        }
+
+        private void AddFolderNodes(TreeNode parent, string parentId)
+        {
+            if (library.Folders == null)
+                return;
+
+            IEnumerable<DeviceFolder> siblings = library.Folders
+                .Where(f => string.Equals(f.ParentId ?? string.Empty, parentId, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => string.Equals(f.Id, DeviceStore.UnassignedFolderId, StringComparison.OrdinalIgnoreCase) ? 0 : 1);
+
+            foreach (DeviceFolder folder in siblings)
+            {
+                TreeNode node = new TreeNode(folder.Name);
+                node.Tag = folder.Id;
+                parent.Nodes.Add(node);
+                AddFolderNodes(node, folder.Id);
+            }
+        }
+
+        private string GetSelectedFolderId()
+        {
+            if (tvFolders.SelectedNode != null && tvFolders.SelectedNode.Tag != null)
+                return tvFolders.SelectedNode.Tag.ToString();
+            return DeviceStore.RootFolderId;
+        }
+
+        private static bool IsLockedFolder(string folderId)
+        {
+            return string.Equals(folderId, DeviceStore.RootFolderId, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(folderId, DeviceStore.UnassignedFolderId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static Icon LoadAppIcon()
+        {
+            using (var stream = typeof(DeviceManagerForm).Assembly.GetManifestResourceStream("FRTeachPendant.AppIcon"))
+                return stream == null ? null : new Icon(stream);
+        }
+
+        private void TvFolders_AfterSelect(object sender, TreeViewEventArgs e)
+        {
+            currentFolderId = GetSelectedFolderId();
+            bool locked = IsLockedFolder(currentFolderId);
+            btRenameFolder.Enabled = !locked;
+            btDeleteFolder.Enabled = !locked;
+            RefreshDeviceList();
+        }
+
+        private void TvFolders_NodeMouseClick(object sender, TreeNodeMouseClickEventArgs e)
+        {
+            if (e.Button != MouseButtons.Right)
+                return;
+            tvFolders.SelectedNode = e.Node;
+            bool locked = IsLockedFolder(GetSelectedFolderId());
+            folderMenu.Items[3].Enabled = !locked;
+            folderMenu.Items[4].Enabled = !locked;
+        }
+
+        private void TvFolders_ItemDrag(object sender, ItemDragEventArgs e)
+        {
+            TreeNode node = e.Item as TreeNode;
+            if (node == null || node.Tag == null)
+                return;
+
+            string folderId = node.Tag.ToString();
+            if (IsLockedFolder(folderId))
+                return;
+
+            tvFolders.DoDragDrop(new DragPayload { IsFolder = true, Id = folderId }, DragDropEffects.Move);
+        }
+
+        private void TvFolders_DragEnter(object sender, DragEventArgs e)
+        {
+            DragPayload payload = e.Data == null
+                ? null
+                : e.Data.GetData(typeof(DragPayload)) as DragPayload;
+
+            e.Effect = payload != null && !string.IsNullOrEmpty(payload.Id)
+                ? DragDropEffects.Move
+                : DragDropEffects.None;
+        }
+
+        private void TvFolders_DragDrop(object sender, DragEventArgs e)
+        {
+            DragPayload payload = e.Data == null
+                ? null
+                : e.Data.GetData(typeof(DragPayload)) as DragPayload;
+
+            if (payload == null || string.IsNullOrEmpty(payload.Id))
+                return;
+
+            Point client = tvFolders.PointToClient(new Point(e.X, e.Y));
+            TreeNode node = tvFolders.GetNodeAt(client);
+
+            if (payload.IsFolder)
+            {
+                MoveFolder(payload.Id, node, client);
+                return;
+            }
+
+            if (node != null)
+                tvFolders.SelectedNode = node;
+
+            string folderId = node == null ? currentFolderId : GetSelectedFolderId();
+            if (string.Equals(folderId, DeviceStore.RootFolderId, StringComparison.OrdinalIgnoreCase))
+                folderId = DeviceStore.UnassignedFolderId;
+
+            DeviceEntry device = library.Devices.FirstOrDefault(d => string.Equals(d.Id, payload.Id, StringComparison.OrdinalIgnoreCase));
+            if (device == null)
+                return;
+
+            device.FolderId = folderId;
+            DeviceStore.Save(library);
+            BuildFolderTree();
+            SelectFolderNode(folderId);
+            RefreshDeviceList();
+        }
+
+        private void MoveFolder(string folderId, TreeNode targetNode, Point client)
+        {
+            if (IsLockedFolder(folderId))
+                return;
+
+            DeviceFolder source = library.Folders.FirstOrDefault(
+                f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+            if (source == null)
+                return;
+
+            DeviceFolder target = null;
+            bool insertAfter = false;
+            if (targetNode != null && targetNode.Tag != null)
+            {
+                string targetId = targetNode.Tag.ToString();
+                if (!string.Equals(targetId, DeviceStore.RootFolderId, StringComparison.OrdinalIgnoreCase))
+                {
+                    target = library.Folders.FirstOrDefault(
+                        f => string.Equals(f.Id, targetId, StringComparison.OrdinalIgnoreCase));
+                    insertAfter = client.Y > targetNode.Bounds.Top + targetNode.Bounds.Height / 2;
+                }
+            }
+
+            if (target != null)
+            {
+                if (DeviceStore.WouldCreateCycle(library, folderId, target.Id))
+                    return;
+                source.ParentId = target.ParentId ?? string.Empty;
+            }
+            else
+            {
+                source.ParentId = string.Empty;
+            }
+
+            library.Folders.Remove(source);
+            int insertIndex = target == null
+                ? library.Folders.Count
+                : library.Folders.IndexOf(target) + (insertAfter ? 1 : 0);
+            library.Folders.Insert(insertIndex, source);
+
+            DeviceFolder unassigned = library.Folders.FirstOrDefault(
+                f => string.Equals(f.Id, DeviceStore.UnassignedFolderId, StringComparison.OrdinalIgnoreCase));
+            if (unassigned != null)
+            {
+                int index = library.Folders.IndexOf(unassigned);
+                if (index > 0)
+                {
+                    library.Folders.RemoveAt(index);
+                    library.Folders.Insert(0, unassigned);
+                }
+            }
+
+            DeviceStore.Save(library);
+            BuildFolderTree();
+            SelectFolderNode(folderId);
+            RefreshDeviceList();
+        }
+
+        private void BtAddFolder_Click(object sender, EventArgs e)
+        {
+            AddFolder(GetSelectedFolderId());
+        }
+
+        private void AddFolder(string parentId)
+        {
+            string name = ShowInput("New folder", "Folder name:", string.Empty);
+            if (string.IsNullOrEmpty(name))
+                return;
+
+            if (library.Folders.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                                         string.Equals(f.ParentId ?? string.Empty, parentId ?? string.Empty, StringComparison.OrdinalIgnoreCase)))
+            {
+                MessageBox.Show("A folder with this name already exists at this level.", "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string newFolderId = DeviceStore.NewId();
+            library.Folders.Add(new DeviceFolder
+            {
+                Id = newFolderId,
+                Name = name,
+                ParentId = parentId == DeviceStore.RootFolderId ? string.Empty : parentId
+            });
+            DeviceStore.Save(library);
+            BuildFolderTree();
+            SelectFolderNode(newFolderId);
+        }
+
+        private void BtRenameFolder_Click(object sender, EventArgs e)
+        {
+            RenameFolder();
+        }
+
+        private void RenameFolder()
+        {
+            string folderId = GetSelectedFolderId();
+            if (IsLockedFolder(folderId))
+                return;
+
+            DeviceFolder folder = library.Folders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+            if (folder == null)
+                return;
+
+            string name = ShowInput("Rename folder", "Folder name:", folder.Name);
+            if (string.IsNullOrEmpty(name))
+                return;
+
+            folder.Name = name;
+            DeviceStore.Save(library);
+            BuildFolderTree();
+            SelectFolderNode(folderId);
+        }
+
+        private void BtDeleteFolder_Click(object sender, EventArgs e)
+        {
+            DeleteFolder();
+        }
+
+        private void DeleteFolder()
+        {
+            string folderId = GetSelectedFolderId();
+            if (IsLockedFolder(folderId))
+                return;
+
+            DeviceFolder folder = library.Folders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+            if (folder == null)
+                return;
+
+            List<string> affected = DeviceStore.GetDescendantFolderIds(library, folderId);
+            int deviceCount = library.Devices.Count(d => affected.Contains(d.FolderId));
+            if (MessageBox.Show(
+                    "Delete folder '" + folder.Name + "'?" + Environment.NewLine +
+                    (deviceCount > 0 ? deviceCount + " device(s) will be moved to Unassigned." : string.Empty),
+                    "FRiPendant", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+
+            foreach (DeviceEntry device in library.Devices)
+            {
+                if (affected.Contains(device.FolderId))
+                    device.FolderId = DeviceStore.UnassignedFolderId;
+            }
+            library.Folders.RemoveAll(f => affected.Contains(f.Id));
+            DeviceStore.Save(library);
+            BuildFolderTree();
+            currentFolderId = DeviceStore.RootFolderId;
+            tvFolders.SelectedNode = tvFolders.Nodes[0];
+            RefreshDeviceList();
+        }
+
+        private void SelectFolderNode(string folderId)
+        {
+            TreeNode node = FindFolderNode(tvFolders.Nodes, folderId);
+            if (node != null)
+                tvFolders.SelectedNode = node;
+        }
+
+        private static TreeNode FindFolderNode(TreeNodeCollection nodes, string folderId)
+        {
+            foreach (TreeNode node in nodes)
+            {
+                if (node.Tag != null && string.Equals(node.Tag.ToString(), folderId, StringComparison.OrdinalIgnoreCase))
+                    return node;
+                TreeNode child = FindFolderNode(node.Nodes, folderId);
+                if (child != null)
+                    return child;
+            }
+            return null;
+        }
+
+        private static string ShowInput(string title, string prompt, string defaultValue)
+        {
+            using (Form form = new Form())
+            {
+                form.Text = title;
+                form.FormBorderStyle = FormBorderStyle.FixedDialog;
+                form.StartPosition = FormStartPosition.CenterParent;
+                form.ClientSize = new Size(340, 120);
+                form.MinimizeBox = false;
+                form.MaximizeBox = false;
+
+                Label label = new Label { Text = prompt, Location = new Point(12, 14), Size = new Size(316, 20) };
+                TextBox input = new TextBox { Text = defaultValue, Location = new Point(12, 38), Size = new Size(316, 22) };
+                Button ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(180, 76), Size = new Size(70, 26) };
+                Button cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(258, 76), Size = new Size(70, 26) };
+                form.Controls.Add(label);
+                form.Controls.Add(input);
+                form.Controls.Add(ok);
+                form.Controls.Add(cancel);
+                form.AcceptButton = ok;
+                form.CancelButton = cancel;
+
+                return form.ShowDialog() == DialogResult.OK ? input.Text.Trim() : null;
+            }
+        }
+
+        #endregion
+
+        #region Device list
+
+        private void RefreshDeviceList()
+        {
+            dgvDevices.SuspendLayout();
+            dgvDevices.Rows.Clear();
+
+            bool showAll = string.Equals(currentFolderId, DeviceStore.RootFolderId, StringComparison.OrdinalIgnoreCase);
+            List<string> folderIds = DeviceStore.GetDescendantFolderIds(library, currentFolderId);
+
+            foreach (DeviceEntry device in library.Devices)
+            {
+                if (!showAll && !folderIds.Contains(device.FolderId))
+                    continue;
+
+                int row = dgvDevices.Rows.Add(
+                    StatusText(device.Reachability),
+                    device.Name,
+                    device.Ip,
+                    device.UserName);
+
+                dgvDevices.Rows[row].Tag = device;
+                SetStatusCell(dgvDevices.Rows[row].Cells[StatusColumnIndex], device.Reachability);
+            }
+
+            dgvDevices.ResumeLayout();
+            UpdateSummary();
+        }
+
+        private static string StatusText(DeviceReachability status)
+        {
+            return status == DeviceReachability.Online ? "● Online" : "● Offline";
+        }
+
+        private static Color StatusColor(DeviceReachability status)
+        {
+            return status == DeviceReachability.Online
+                ? Color.FromArgb(22, 128, 60)
+                : Color.FromArgb(217, 45, 32);
+        }
+
+        private static void SetStatusCell(DataGridViewCell cell, DeviceReachability status)
+        {
+            Color color = StatusColor(status);
+            cell.Value = StatusText(status);
+            cell.Style.ForeColor = color;
+            cell.Style.SelectionForeColor = color;
+            cell.Style.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        }
+
+        private void DgvDevices_MouseDown(object sender, MouseEventArgs e)
+        {
+            DataGridView.HitTestInfo hit = dgvDevices.HitTest(e.X, e.Y);
+            if (hit.RowIndex < 0 || hit.RowIndex >= dgvDevices.Rows.Count)
+                return;
+
+            DeviceEntry device = dgvDevices.Rows[hit.RowIndex].Tag as DeviceEntry;
+            if (device == null)
+                return;
+
+            if (e.Button == MouseButtons.Right)
+            {
+                dgvDevices.Rows[hit.RowIndex].Selected = true;
+                return;
+            }
+
+            if (e.Button != MouseButtons.Left || string.IsNullOrEmpty(device.Id))
+                return;
+
+            dgvDevices.Rows[hit.RowIndex].Selected = true;
+            dgvDevices.DoDragDrop(
+                new DragPayload { IsFolder = false, Id = device.Id },
+                DragDropEffects.Move);
+        }
+
+        private void OpenDeviceByRow(int rowIndex)
+        {
+            DeviceEntry device = dgvDevices.Rows[rowIndex].Tag as DeviceEntry;
+            if (device == null)
+                return;
+
+            if (device.Reachability != DeviceReachability.Online)
+            {
+                MessageBox.Show("Device is offline. Check the network and wait for the automatic status refresh.", "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            OpenPendantFor(device);
+        }
+
+        private DeviceEntry SelectedDevice
+        {
+            get
+            {
+                if (dgvDevices.SelectedRows.Count == 0)
+                    return null;
+                return dgvDevices.SelectedRows[0].Tag as DeviceEntry;
+            }
+        }
+
+        private void UpdateSummary()
+        {
+            // Status bar removed; kept as a no-op for existing call sites.
+        }
+
+        #endregion
+
+        #region Device actions
+
+        private void BtAddDevice_Click(object sender, EventArgs e)
+        {
+            AddDevice();
+        }
+
+        private void AddDevice()
+        {
+            string folderId = GetSelectedFolderId();
+            if (string.Equals(folderId, DeviceStore.RootFolderId, StringComparison.OrdinalIgnoreCase))
+                folderId = DeviceStore.UnassignedFolderId;
+
+            DeviceEntry device = new DeviceEntry { FolderId = folderId };
+            using (DeviceEditForm form = new DeviceEditForm(device, library, folderId))
+            {
+                if (form.ShowDialog(this) != DialogResult.OK)
+                    return;
+                device = form.Device;
+            }
+
+            if (device.Id.Length == 0)
+                device.Id = DeviceStore.NewId();
+            library.Devices.Add(device);
+            DeviceStore.Save(library);
+            BuildFolderTree();
+            RefreshDeviceList();
+        }
+
+        private void BtEditDevice_Click(object sender, EventArgs e)
+        {
+            EditSelectedDevice();
+        }
+
+        private void EditSelectedDevice()
+        {
+            DeviceEntry device = SelectedDevice;
+            if (device == null)
+                return;
+
+            using (DeviceEditForm form = new DeviceEditForm(device, library, device.FolderId))
+            {
+                if (form.ShowDialog(this) != DialogResult.OK)
+                    return;
+            }
+            DeviceStore.Save(library);
+            BuildFolderTree();
+            RefreshDeviceList();
+        }
+
+        private void BtDeleteDevice_Click(object sender, EventArgs e)
+        {
+            DeleteSelectedDevice();
+        }
+
+        private void DeleteSelectedDevice()
+        {
+            DeviceEntry device = SelectedDevice;
+            if (device == null)
+                return;
+            if (MessageBox.Show("Delete device '" + device.Name + "'?", "FRiPendant", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+
+            library.Devices.Remove(device);
+            DeviceStore.Save(library);
+            BuildFolderTree();
+            RefreshDeviceList();
+        }
+
+        private void OpenSelectedDevice()
+        {
+            DeviceEntry device = SelectedDevice;
+            if (device == null)
+                return;
+
+            if (device.Reachability != DeviceReachability.Online)
+            {
+                MessageBox.Show("Device is offline. Check the network and wait for the automatic status refresh.", "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            OpenPendantFor(device);
+        }
+
+        private void OpenPendantFor(DeviceEntry device)
+        {
+            mainForm pendant;
+            if (openPendantForms.TryGetValue(device.Id, out pendant) && pendant != null && !pendant.IsDisposed)
+            {
+                pendant.BringToFront();
+                return;
+            }
+
+            pendant = new mainForm(device);
+            openPendantForms[device.Id] = pendant;
+            pendant.FormClosed += (s, e) =>
+            {
+                if (openPendantForms.ContainsKey(device.Id))
+                    openPendantForms.Remove(device.Id);
+            };
+            pendant.Show(this);
+        }
+
+        #endregion
+
+        #region Reachability scan
+
+        private void ScanTimer_Tick(object sender, EventArgs e)
+        {
+            StartScan();
+        }
+
+        private void StartScan()
+        {
+            if (scanning || library.Devices.Count == 0)
+            {
+                if (library.Devices.Count == 0)
+                    UpdateSummary();
+                return;
+            }
+
+            scanning = true;
+            scanCancellation = new CancellationTokenSource();
+            CancellationToken token = scanCancellation.Token;
+            List<DeviceEntry> devices = new List<DeviceEntry>(library.Devices);
+
+            Task.Run(async () =>
+            {
+                SemaphoreSlim throttle = new SemaphoreSlim(6);
+                List<Task> tasks = new List<Task>();
+                foreach (DeviceEntry device in devices)
+                {
+                    await throttle.WaitAsync(token);
+                    if (token.IsCancellationRequested)
+                    {
+                        throttle.Release();
+                        break;
+                    }
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        try
+                        {
+                            DeviceReachability status = await CheckDeviceAsync(device);
+                            if (!IsHandleCreated || IsDisposed || token.IsCancellationRequested)
+                                return;
+                            BeginInvoke(new Action(() =>
+                            {
+                                if (IsDisposed)
+                                    return;
+                                device.Reachability = status;
+                                device.LastChecked = DateTime.Now.ToString("HH:mm:ss");
+                                foreach (DataGridViewRow row in dgvDevices.Rows)
+                                {
+                                    if (row.Tag != device)
+                                        continue;
+
+                                    SetStatusCell(row.Cells[StatusColumnIndex], status);
+                                    break;
+                                }
+                                UpdateSummary();
+                            }));
+                        }
+                        catch
+                        {
+                            // A single failed probe must not abort the whole scan.
+                        }
+                        finally
+                        {
+                            throttle.Release();
+                        }
+                    }, token));
+                }
+
+                await Task.WhenAll(tasks.ToArray());
+            }).ContinueWith(t =>
+            {
+                if (!IsHandleCreated || IsDisposed)
+                    return;
+                BeginInvoke(new Action(() =>
+                {
+                    if (IsDisposed)
+                        return;
+                    scanning = false;
+                }));
+            });
+        }
+
+        private static async Task<DeviceReachability> CheckDeviceAsync(DeviceEntry device)
+        {
+            if (string.IsNullOrWhiteSpace(device.Ip))
+                return DeviceReachability.Offline;
+
+            bool pingOk = false;
+            try
+            {
+                using (Ping ping = new Ping())
+                {
+                    PingReply reply = await ping.SendPingAsync(device.Ip, 600);
+                    pingOk = reply != null && reply.Status == IPStatus.Success;
+                }
+            }
+            catch
+            {
+                pingOk = false;
+            }
+
+            if (!pingOk)
+                return DeviceReachability.Offline;
+
+            // Only a recognized FANUC controller counts as Online.
+            string robotType = string.Empty;
+            try
+            {
+                robotType = await Task.Run(() => RobotChecker.GetRobotVersion(device.Ip, device.FtpPort));
+            }
+            catch
+            {
+                robotType = string.Empty;
+            }
+
+            return !string.IsNullOrWhiteSpace(robotType) &&
+                   !string.Equals(robotType, "Unknown", StringComparison.OrdinalIgnoreCase)
+                ? DeviceReachability.Online
+                : DeviceReachability.Offline;
+        }
+
+        private void DeviceManagerForm_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            if (scanCancellation != null)
+                scanCancellation.Cancel();
+            scanTimer.Stop();
+
+            foreach (mainForm form in openPendantForms.Values.ToArray())
+            {
+                try
+                {
+                    form.Close();
+                }
+                catch
+                {
+                    // Ignore closing errors during application shutdown.
+                }
+            }
+        }
+
+        #endregion
+    }
+}

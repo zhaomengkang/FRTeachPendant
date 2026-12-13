@@ -21,7 +21,7 @@ namespace FRTeachPendant
             CheckUifRegistration();
 
             Application.EnableVisualStyles();
-            Application.Run(new mainForm());
+            Application.Run(new DeviceManagerForm());
         }
 
         private static void CheckUifRegistration()

@@ -52,7 +52,7 @@
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
   <PropertyGroup>
-    <ApplicationIcon>favicon.ico</ApplicationIcon>
+    <ApplicationIcon>..\icon\FRiPendant.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup>
     <SignAssembly>false</SignAssembly>
@@ -113,10 +113,18 @@
       <Private>True</Private>
     </Reference>
     <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
     <Reference Include="System.Xml.Linq" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="DlgInput.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="DeviceLibrary.cs" />
+    <Compile Include="DeviceManagerForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="DeviceEditForm.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="RobotChecker.cs" />
@@ -443,6 +451,9 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="favicon.ico" />
+    <EmbeddedResource Include="..\icon\FRiPendant.ico">
+      <LogicalName>FRTeachPendant.AppIcon</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
     <BootstrapperPackage Include=".NETFramework,Version=v4.7.2">

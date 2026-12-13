@@ -7,12 +7,12 @@ namespace FRTeachPendant
 {
     public class FRLoadUserPC
     {
-        public static bool LoadMKWebServer(string hostname, int controllerType, string username, string password, Form mainForm)
+        public static bool LoadMKWebServer(string hostname, int controllerType, string username, string password, Form mainForm, int echoPort = 80, int ftpPort = 21)
         {
             bool resultOk = false;
 
             // Check whether the current version matches the controller
-            string serverVersion = FRTeachPendant.MkWebClient.GetLibVersion("http://" + hostname);
+            string serverVersion = MkWebClient.GetLibVersion(MkWebClient.BuildBaseUrl(hostname, echoPort));
             string formText = mainForm.Text;
 
             // Determine whether the versions match (case-insensitive)
@@ -60,9 +60,9 @@ namespace FRTeachPendant
                 throw new FileNotFoundException("Local file not found.", localFilePath);
             }
 
-            DeletSimKey(hostname, username, password);
+            DeletSimKey(hostname, username, password, ftpPort);
 
-            FtpClient ftpClient = new FtpClient(hostname, username, password);
+            FtpClient ftpClient = new FtpClient(hostname, ftpPort, username, password);
             try
             {
                 ftpClient.Connect();
@@ -90,10 +90,10 @@ namespace FRTeachPendant
             return resultOk;
         }
 
-        public static bool DeletSimKey(string hostname, string username, string password)
+        public static bool DeletSimKey(string hostname, string username, string password, int ftpPort = 21)
         {
             bool resultOk = false;
-            FtpClient ftpClient = new FtpClient(hostname, username, password);
+            FtpClient ftpClient = new FtpClient(hostname, ftpPort, username, password);
             try
             {
                 ftpClient.Connect();

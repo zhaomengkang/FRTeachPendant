@@ -20,13 +20,47 @@ namespace FRTeachPendant
 
     public partial class mainForm : Form
     {
-        public mainForm()
+        private readonly DeviceEntry launchDevice;
+        private int echoPort = 80;
+        private int ftpPort = 21;
+
+        private string EchoBaseUrl(string ip = null)
+        {
+            string host = string.IsNullOrEmpty(ip) ? tb_robotIP.Text : ip;
+            return MkWebClient.BuildBaseUrl(host, echoPort);
+        }
+
+        public mainForm() : this(null)
+        {
+        }
+
+        public mainForm(DeviceEntry device)
         {
             InitializeComponent();
+
+            launchDevice = device;
+            if (launchDevice != null)
+            {
+                if (launchDevice.EchoPort > 0 && launchDevice.EchoPort <= 65535)
+                    echoPort = launchDevice.EchoPort;
+                if (launchDevice.FtpPort > 0 && launchDevice.FtpPort <= 65535)
+                    ftpPort = launchDevice.FtpPort;
+            }
 
             //ToolTips
             initToolTips();
 
+            // Connection settings and connect/disconnect controls are managed by the device list.
+            pn_RobotCfg.Visible = false;
+            bt_ConnectRobot.Visible = false;
+
+            if (launchDevice != null)
+            {
+                tb_robotIP.Text = launchDevice.Ip;
+                tb_name.Text = string.IsNullOrEmpty(launchDevice.UserName) ? "anonymous" : launchDevice.UserName;
+                tb_password.Text = string.IsNullOrEmpty(launchDevice.Password) ? "anonymous@" : launchDevice.Password;
+                Text = "TeachPendant - " + launchDevice.Name + " (" + launchDevice.Ip + ")";
+            }
         }
 
         #region ToolTips
@@ -81,6 +115,10 @@ namespace FRTeachPendant
         private Task<bool> webView2InitTask;
         private bool webView2Ready;
 
+        // Pendant instances launched from the device manager have no manual
+        // connect/disconnect controls, so an unconnected instance closes itself.
+        private bool isAutoClosing = false;
+
         #endregion
 
         #region Connect and disconnect
@@ -124,7 +162,7 @@ namespace FRTeachPendant
                     try
                     {
                         // Check robot type
-                        robotType = RobotChecker.GetRobotVersion(robotIp);
+                        robotType = RobotChecker.GetRobotVersion(robotIp, ftpPort);
                         if (robotType == "Unknown")
                         {
                             UpdateUI(() =>
@@ -140,19 +178,19 @@ namespace FRTeachPendant
                         bool pcLoaded = false;
                         if (robotType == "R-30iA")
                         {
-                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 1, adminName, adminPass, this);
+                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 1, adminName, adminPass, this, echoPort, ftpPort);
                         }
                         if (robotType == "R-30iB")
                         {
-                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 2, adminName, adminPass, this);
+                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 2, adminName, adminPass, this, echoPort, ftpPort);
                         }
                         if (robotType == "R-30iB Plus")
                         {
-                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 3, adminName, adminPass, this);
+                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 3, adminName, adminPass, this, echoPort, ftpPort);
                         }
                         if (robotType == "R-50iA")
                         {
-                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 4, adminName, adminPass, this);
+                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 4, adminName, adminPass, this, echoPort, ftpPort);
                         }
 
                         // Check if Karel program is loaded successfully
@@ -167,7 +205,7 @@ namespace FRTeachPendant
                         }
 
                         // Check HTTP authorization using CheckAuthStatus
-                        int authStatus = MkWebClient.CheckAuthStatus("http://" + robotIp);
+                        int authStatus = MkWebClient.CheckAuthStatus(EchoBaseUrl(robotIp));
                         if (authStatus != 0)
                         {
                             UpdateUI(() =>
@@ -197,7 +235,7 @@ namespace FRTeachPendant
 
 
                         // Initialize CGTP sever file
-                        Uri url = new Uri("http://" + robotIp + "/frh/cgtp/echo.htm");
+                        Uri url = new Uri(EchoBaseUrl(robotIp) + "/frh/cgtp/echo.htm");
 
                         // R-50iA must wait for the WebView2 initialization started
                         // on the UI thread. Never navigate an uninitialized control.
@@ -254,12 +292,12 @@ namespace FRTeachPendant
                             {
                                 if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
                                 {
-                                    robotName = MkWebClient.ReadVar("http://" + robotIp, "*SYSTEM*", "$HOSTNAME", "STR").Value;
+                                    robotName = MkWebClient.ReadVar(EchoBaseUrl(robotIp), "*SYSTEM*", "$HOSTNAME", "STR").Value;
                                     lb_HostName.Text = "HostName:" + robotName;
                                 }
                                 else
                                 {
-                                    robotName = MkWebClient.ReadVar("http://" + robotIp, "$DID", "$HOSTCOMM.ROBOT_NAME", "STR").Value;
+                                    robotName = MkWebClient.ReadVar(EchoBaseUrl(robotIp), "$DID", "$HOSTCOMM.ROBOT_NAME", "STR").Value;
                                     lb_HostName.Text = "HostName:" + robotName;
                                 }
                             }
@@ -288,7 +326,7 @@ namespace FRTeachPendant
                             }
 
                             // Connect to FTP server
-                            ftpClient = new FtpClient(robotIp, adminName, adminPass);
+                            ftpClient = new FtpClient(robotIp, ftpPort, adminName, adminPass);
                             ftpClient.Connect();
 
                             // Init UI
@@ -301,8 +339,6 @@ namespace FRTeachPendant
                             pn_RobotCfg.Visible = false;
                             AllowDrop = true;
 
-                            // Save IP to file
-                            SaveIP();
                         });
                     }
 
@@ -461,41 +497,12 @@ namespace FRTeachPendant
             {    
                 if(robotIsConnected)
                 {
-                    int status = MkWebClient.SimTpKey("http://" + ip, keyCode.ToString());
+                    int status = MkWebClient.SimTpKey(EchoBaseUrl(ip), keyCode.ToString());
                 }
             }
             catch(Exception ex)
             {
                 MessageBox.Show("Error sending key code: " + ex.Message);
-            }
-        }
-        #endregion
-
-        #region Save and Load IP
-        private void SaveIP()
-        {
-            // Get the runtime path of the executable file
-            string exePath = System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
-            string filePath = System.IO.Path.Combine(exePath, "robot_ip.txt");
-
-            string ip = tb_robotIP.Text;
-
-            // Write the IP address to the file
-            System.IO.File.WriteAllText(filePath, ip);
-        }
-
-        private void LoadIP()
-        {
-            // Get the runtime path of the executable file
-            string exePath = System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
-            string filePath = System.IO.Path.Combine(exePath, "robot_ip.txt");
-
-            // Check whether the file exists
-            if (System.IO.File.Exists(filePath))
-            {
-                // Read the IP address from the file
-                string ip = System.IO.File.ReadAllText(filePath);
-                tb_robotIP.Text = ip;
             }
         }
         #endregion
@@ -1126,11 +1133,21 @@ namespace FRTeachPendant
 
         private void mainForm_Load(object sender, EventArgs e)
         {   
-            LoadIP();
             InitWebView2();
+
+            if (launchDevice != null)
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    if (bt_ConnectRobot.Text == "Connect")
+                        bt_ConnectRobot_Click(this, EventArgs.Empty);
+                }));
+            }
         }
         private void mainForm_FormClosing(object sender, FormClosingEventArgs e)
         {
+            // Mark as closing so InitAll does not schedule another auto-close.
+            isAutoClosing = true;
             InitAll();
         }
         #endregion
@@ -1167,14 +1184,14 @@ namespace FRTeachPendant
             try
             {
                 string programName = null;
-                string controllerType = await Task.Run(() => RobotChecker.GetRobotVersion(tb_robotIP.Text));
+                string controllerType = await Task.Run(() => RobotChecker.GetRobotVersion(tb_robotIP.Text, ftpPort));
                 if (controllerType == "R-30iA" || controllerType == "R-30iB" || controllerType == "R-30iB Plus")
                 {
-                    programName = MkWebClient.ReadVar("http://" + tb_robotIP.Text, "*SYSTEM*", "$TP_DEFPROG", "STR").Value;
+                    programName = MkWebClient.ReadVar(EchoBaseUrl(), "*SYSTEM*", "$TP_DEFPROG", "STR").Value;
                 }
                 else if (controllerType == "R-50iA")
                 {
-                    programName = MkWebClient.ReadVar("http://" + tb_robotIP.Text, "$DID", "$TP_STATUS.SELECTED_PROGRAM", "STR").Value;
+                    programName = MkWebClient.ReadVar(EchoBaseUrl(), "$DID", "$TP_STATUS.SELECTED_PROGRAM", "STR").Value;
                 }
 
                 if (string.IsNullOrEmpty(programName))
@@ -1312,12 +1329,12 @@ namespace FRTeachPendant
                         // Enable comments
                         if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
                         {
-                            MkWebClient.WriteVar("http://" + tb_robotIP.Text, "*SYSTEM*", "$MNDSP_CMNT", "INT", "1");
-                            MkWebClient.WriteVar("http://" + tb_robotIP.Text, "*SYSTEM*", "$UI_CONFIG.$IOSTAT_INST", "INT", "1");
+                            MkWebClient.WriteVar(EchoBaseUrl(), "*SYSTEM*", "$MNDSP_CMNT", "INT", "1");
+                            MkWebClient.WriteVar(EchoBaseUrl(), "*SYSTEM*", "$UI_CONFIG.$IOSTAT_INST", "INT", "1");
                         }
                         else if (robotType == "R-50iA")
                         {
-                            MkWebClient.WriteVar("http://" + tb_robotIP.Text, "$DID", "$PROGRAM_EDIT.COMMENT_DISPLAY_ON_EDIT_SCREEN", "INT", "1");
+                            MkWebClient.WriteVar(EchoBaseUrl(), "$DID", "$PROGRAM_EDIT.COMMENT_DISPLAY_ON_EDIT_SCREEN", "INT", "1");
                         }
                     }
                     else
@@ -1325,12 +1342,12 @@ namespace FRTeachPendant
                         // Enable comments
                         if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
                         {
-                            MkWebClient.WriteVar("http://" + tb_robotIP.Text, "*SYSTEM*", "$MNDSP_CMNT", "INT", "0");
-                            MkWebClient.WriteVar("http://" + tb_robotIP.Text, "*SYSTEM*", "$UI_CONFIG.$IOSTAT_INST", "INT", "0");
+                            MkWebClient.WriteVar(EchoBaseUrl(), "*SYSTEM*", "$MNDSP_CMNT", "INT", "0");
+                            MkWebClient.WriteVar(EchoBaseUrl(), "*SYSTEM*", "$UI_CONFIG.$IOSTAT_INST", "INT", "0");
                         }
                         else if (robotType == "R-50iA")
                         {
-                            MkWebClient.WriteVar("http://" + tb_robotIP.Text, "$DID", "$PROGRAM_EDIT.COMMENT_DISPLAY_ON_EDIT_SCREEN", "INT", "0");
+                            MkWebClient.WriteVar(EchoBaseUrl(), "$DID", "$PROGRAM_EDIT.COMMENT_DISPLAY_ON_EDIT_SCREEN", "INT", "0");
                         }
                     }
 
@@ -1454,7 +1471,7 @@ namespace FRTeachPendant
             }
 
             // Check teachPendant on
-            if (MkWebClient.GetIoValue("http://" + tb_robotIP.Text, IOType.OperatorPanelOutput, 7).Value == 0)
+            if (MkWebClient.GetIoValue(EchoBaseUrl(), IOType.OperatorPanelOutput, 7).Value == 0)
             {
                 MessageBox.Show("Program upload not allowed.\r\n Please turn the teach pendant mode switch to ON.", "Notify");
                 return;
@@ -1594,10 +1611,8 @@ namespace FRTeachPendant
             // Majority threshold (e.g., retryCount=3 -> threshold=2)
             int threshold = (retryCount + 1) / 2;
 
-            // Check HTTP version string using the provided robotIp (do not access UI controls here)
-            string baseUrl = robotIp.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || robotIp.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                ? robotIp
-                : "http://" + robotIp;
+            // Check HTTP version string using the configured ECHO port.
+            string baseUrl = MkWebClient.BuildBaseUrl(robotIp, echoPort);
 
             string version = null;
             try
@@ -1630,14 +1645,14 @@ namespace FRTeachPendant
             else
             {
                 this.robotIsConnected = false;
-                Application.Restart();
+                InitAll();
             }
 
             if (robotIsConnected)
             {
                 try
                 {
-                    if (MkWebClient.GetIoValue("http://" + tb_robotIP.Text, IOType.OperatorPanelOutput, 7).Value == 0)
+                    if (MkWebClient.GetIoValue(EchoBaseUrl(), IOType.OperatorPanelOutput, 7).Value == 0)
                     {
                         pb_TPSwitch.Image = FRTeachPendant.Properties.Resources.tpenoff;
                     }
@@ -1676,8 +1691,18 @@ namespace FRTeachPendant
             pnKeyboard.Enabled = false;   
             tb_robotIP.Enabled = true; 
             lb_HostName.Visible = false;
-            pn_RobotCfg.Visible = true;
+            pn_RobotCfg.Visible = launchDevice == null;
+            bt_ConnectRobot.Visible = false;
 
+            // A pendant opened from the manager with no connection has no usable
+            // UI, so close that instance. The manager cleans up via FormClosed.
+            // Skip during an explicit close to avoid re-entrant Close calls.
+            if (launchDevice != null && !isAutoClosing && IsHandleCreated && !IsDisposed)
+            {
+                isAutoClosing = true;
+                try { BeginInvoke(new Action(() => { if (!IsDisposed) Close(); })); }
+                catch { }
+            }
         }
         #endregion
 

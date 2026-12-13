@@ -57,6 +57,25 @@ namespace FRTeachPendant
     {
         private static readonly HttpClient _httpClient = new HttpClient();
 
+        /// <summary>
+        /// Build a scheme://host[:port] base URL for the ECHO / MkServer HTTP service.
+        /// </summary>
+        public static string BuildBaseUrl(string ip, int port)
+        {
+            string host = (ip ?? string.Empty).Trim();
+            if (host.Length == 0)
+                return string.Empty;
+
+            if (!host.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !host.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                host = "http://" + host;
+
+            UriBuilder builder = new UriBuilder(host);
+            if (port > 0 && port <= 65535)
+                builder.Port = port;
+            return builder.Uri.GetLeftPart(UriPartial.Authority);
+        }
+
         public static WriteVarResponse WriteVar(string ip, string progName, string varName, string varType, string varValue)
         {
             var queryParams = new Dictionary<string, string>
