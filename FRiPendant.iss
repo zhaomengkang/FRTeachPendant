@@ -92,12 +92,6 @@ Source: "Support\MFC42\*"; \
   Flags: ignoreversion; \
   Check: ShouldInstallUif
 
-; FANUC UserAppSettings dependency used by frtpdevice.dll.
-Source: "Support\FANUCUserAppSettings\*"; \
-  DestDir: "{app}\Support\FANUCUserAppSettings"; \
-  Flags: ignoreversion; \
-  Check: ShouldInstallUif
-
 ; KAREL project files.
 Source: "KarelProject\release\*"; \
   DestDir: "{app}\bin\KAREL"; \
@@ -161,9 +155,76 @@ var
   { True when no UIF registration was found; UIF is installed automatically. }
   InstallUifByDefault: Boolean;
 
-  { Non-fatal UIF registration failures during install or repair. }
+  { Fatal UIF registration failures during install or repair. }
   UifRegistrationFailures: Integer;
 
+  { Detailed list of components that failed to register. }
+  UifFailureDetails: String;
+
+  { Original process PATH, restored after UIF registration. }
+  OriginalProcessPath: String;
+
+
+
+{ WinAPI used to extend PATH only for the lifetime of the setup process.
+  regsvr32 resolves a component's dependencies with the standard DLL search
+  order, which does not include sibling Support directories. }
+procedure SetEnvVar(const Name, Value: String);
+external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
+{ Pauses the setup process for the given number of milliseconds. Used to
+  wait for WebView2's asynchronous background installer to finish. }
+procedure Sleep(Milliseconds: Cardinal);
+external 'Sleep@kernel32.dll stdcall';
+
+
+{ Returns the current process PATH. }
+function GetEnvVar(const Name: String): String;
+begin
+  Result := ExpandConstant('{%' + Name + '}');
+end;
+
+
+{ Prepends every UIF dependency directory to the process PATH so regsvr32
+  can load each OCX/DLL and its imports. Returns the previous PATH so the
+  caller can restore it after registration. }
+function AddUifDirsToPath(): String;
+var
+  AppPath: String;
+  AdditionalDirs: String;
+begin
+  Result := GetEnvVar('PATH');
+  AppPath := ExpandConstant('{app}');
+
+  AdditionalDirs :=
+    AppPath + '\Support\UIF;' +
+    AppPath + '\Support\VB6;' +
+    AppPath + '\Support\MFC42;';
+
+  SetEnvVar('PATH', AdditionalDirs + Result);
+end;
+
+
+{ Restores the process PATH saved by AddUifDirsToPath. }
+procedure RestoreUifPath(const PreviousPath: String);
+begin
+  SetEnvVar('PATH', PreviousPath);
+end;
+
+
+{ Extracts the file name from a full path for readable error messages. }
+function FileNameOnly(const Path: String): String;
+var
+  I: Integer;
+begin
+  Result := Path;
+  for I := Length(Path) downto 1 do
+    if (Path[I] = '\') or (Path[I] = '/') then
+    begin
+      Result := Copy(Path, I + 1, Length(Path) - I);
+      Exit;
+    end;
+end;
 
 
 { Returns the registered path of an OCX component. }
@@ -240,6 +301,8 @@ procedure InitializeWizard();
 begin
   InstallationFailed := False;
   UifRegistrationFailures := 0;
+  UifFailureDetails := '';
+  OriginalProcessPath := '';
 
   { Auto-install UIF only when its controls are not registered yet.
     An existing registration means UIF is skipped. }
@@ -363,7 +426,6 @@ begin
     FileList.Add('Support\UIF\frtreeview.ocx');
     FileList.Add('Support\UIF\frvirtualtp.ocx');
     FileList.Add('Support\UIF\FRVirtualCGTP.ocx');
-    FileList.Add('Support\UIF\frtpdevice.dll');
     FileList.Add('Support\UIF\frrnselect.ocx');
     FileList.Add('Support\UIF\FRImageDisplayW32.ocx');
     FileList.Add('Support\VB6\msvbvm60.dll');
@@ -773,6 +835,7 @@ procedure InstallWebView2IfNeeded();
 var
   InstallerPath: String;
   ResultCode: Integer;
+  PollAttempt: Integer;
 begin
   if IsWebView2RuntimeInstalled() then
   begin
@@ -798,9 +861,11 @@ begin
     CustomMessage('InstallingWebView2');
   WizardForm.Refresh;
 
+  { Only /silent /install are valid for the WebView2 installer. Passing
+    /norestart (or /q) makes the installer abort with 0x80040C01. }
   if not Exec(
        InstallerPath,
-       '/silent /install /norestart',
+       '/silent /install',
        '',
        SW_HIDE,
        ewWaitUntilTerminated,
@@ -815,21 +880,21 @@ begin
     Abort;
   end;
 
-  { 0 means success; 3010 means success with reboot required. }
-  if (ResultCode <> 0) and (ResultCode <> 3010) then
+  { The WebView2 installer is asynchronous: the process that Exec waits on
+    exits before the background installation finishes. Poll the registry for
+    up to three minutes instead of trusting the early exit code or checking
+    once immediately. }
+  PollAttempt := 0;
+  while (PollAttempt < 60) and (not IsWebView2RuntimeInstalled()) do
   begin
-    MsgBox(
-      CustomMessage('WebView2Failed') + ' ' + IntToStr(ResultCode),
-      mbError,
-      MB_OK);
-    MarkInstallationAsFailed();
-    CleanupFailedInstallation();
-    Abort;
+    Sleep(3000);
+    PollAttempt := PollAttempt + 1;
   end;
 
   if not IsWebView2RuntimeInstalled() then
   begin
     MsgBox(
+      CustomMessage('WebView2Failed') + ' ' + IntToStr(ResultCode) + #13#10 +
       CustomMessage('WebView2VerifyFail'),
       mbError,
       MB_OK);
@@ -874,11 +939,21 @@ begin
 
   Result := ResultCode = 0;
   if not Result then
+  begin
     Log('UIF registration failed, code ' + IntToStr(ResultCode) + ': ' + ComponentPath);
+    if UifFailureDetails <> '' then
+      UifFailureDetails := UifFailureDetails + #13#10;
+    UifFailureDetails := UifFailureDetails +
+      FileNameOnly(ComponentPath) + ' (exit code ' + IntToStr(ResultCode) + ')';
+  end;
 end;
 
 
-{ Registers an additional self-registering UIF component when present. }
+{ Registers an additional self-registering screen/device component when
+  present. These are NOT part of the core UIF controls: some depend on
+  third-party DLLs that are not shipped (visionwebcontrols.ocx needs
+  GLUT32.DLL), so a failure here must not roll back an otherwise valid
+  installation. The result is recorded in the diagnostic log only. }
 procedure RegisterOptionalUifFile(const FileName: String);
 var
   ComponentPath: String;
@@ -892,7 +967,7 @@ begin
   end;
 
   if not TryRegisterUifComponent(ComponentPath) then
-    Inc(UifRegistrationFailures);
+    Log('Optional UIF component registration failed (non-fatal): ' + FileName);
 end;
 
 
@@ -936,7 +1011,6 @@ begin
     Inc(UifRegistrationFailures);
 
   { Optional screen/device components. }
-  RegisterOptionalUifFile('frtpdevice.dll');
   RegisterOptionalUifFile('frrnselect.ocx');
   RegisterOptionalUifFile('FRVirtualCGTP.ocx');
   RegisterOptionalUifFile('frvirtualtp.ocx');
@@ -1040,16 +1114,28 @@ begin
   if ShouldInstallUif then
   begin
     InstallVC2022();
-    RegisterUifRuntimeFiles();
-    RegisterUifSelfRegisteredFiles();
 
-    { A failed COM registration leaves the tool unable to display the
+    { regsvr32 resolves each component's imports through the standard DLL
+      search order. Extend PATH so the runtime DLLs in the sibling Support
+      directories are found while each OCX/DLL is registered. }
+    OriginalProcessPath := AddUifDirsToPath();
+    UifFailureDetails := '';
+
+    try
+      RegisterUifRuntimeFiles();
+      RegisterUifSelfRegisteredFiles();
+    finally
+      RestoreUifPath(OriginalProcessPath);
+    end;
+
+    { A failed core COM registration leaves the tool unable to display the
       pendant screen, so treat it as fatal and roll everything back. }
     if UifRegistrationFailures > 0 then
     begin
       MsgBox(
         CustomMessage('UifRegFailed1') + #13#10 +
-        CustomMessage('UifRegFailed2'),
+        CustomMessage('UifRegFailed2') + #13#10#13#10 +
+        UifFailureDetails,
         mbError,
         MB_OK);
 

@@ -66,8 +66,7 @@ namespace FRTeachPendant
             string[] runtimeDirs = new string[]
             {
                 Path.Combine("Support", "VB6"),
-                Path.Combine("Support", "MFC42"),
-                Path.Combine("Support", "FANUCUserAppSettings")
+                Path.Combine("Support", "MFC42")
             };
 
             if (!string.IsNullOrEmpty(parentDirectory))

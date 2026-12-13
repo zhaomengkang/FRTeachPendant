@@ -5,7 +5,6 @@
 RegSvr32.exe /s "C:\Program Files (x86)\FANUC\Shared\UIF\fripcontrols.ocx"
 RegSvr32.exe /s "C:\Program Files (x86)\FANUC\Shared\UIF\fripendant.ocx"
 RegSvr32.exe /s "C:\Program Files (x86)\FANUC\Shared\UIF\FRRNSelect.ocx"
-RegSvr32.exe /s "C:\Program Files (x86)\FANUC\Shared\UIF\frtpdevice.dll"
 RegSvr32.exe /s "C:\Program Files (x86)\FANUC\Shared\UIF\frtreeview.ocx"
 RegSvr32.exe /s "C:\Program Files (x86)\FANUC\Shared\UIF\frvirtualcgtp.ocx"
 RegSvr32.exe /s "C:\Program Files (x86)\FANUC\Shared\UIF\frvirtualtp.ocx"
