@@ -98,9 +98,10 @@ namespace FRTeachPendant
                 if (!File.Exists(DataFilePath) && File.Exists(LegacyDataFilePath))
                     File.Copy(LegacyDataFilePath, DataFilePath, false);
             }
-            catch
+            catch (Exception ex)
             {
                 // Migration failure must not prevent the application from starting.
+                DiagnosticLog.Warn(ex, "Failed to migrate legacy devices.xml");
             }
         }
 
@@ -120,8 +121,9 @@ namespace FRTeachPendant
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                DiagnosticLog.Warn(ex, "Failed to load devices.xml; using empty device library");
                 data = null;
             }
 
@@ -159,9 +161,10 @@ namespace FRTeachPendant
                     serializer.Serialize(stream, data);
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 // Persistence failures must not block the device manager UI.
+                DiagnosticLog.Warn(ex, "Failed to save devices.xml");
             }
         }
 

@@ -119,6 +119,20 @@ namespace FRTeachPendant
         // connect/disconnect controls, so an unconnected instance closes itself.
         private bool isAutoClosing = false;
 
+        // One SIM_KEY request at a time. A key pressed while a request is still
+        // in flight is dropped, so rapid clicking cannot pile up blocking HTTP
+        // calls and freeze the UI. The request itself runs on a worker thread.
+        private int keySending;
+
+        // Connection polling is asynchronous but the WinForms timer fires every
+        // 300ms. Keep only one check in flight and require several consecutive
+        // failures before declaring the controller offline. The generation is
+        // bumped by InitAll() so a late result from an old check is ignored.
+        private const int DisconnectFailureThreshold = 3;
+        private int connectionCheckRunning;
+        private int consecutiveConnectionFailures;
+        private long connectionCheckGeneration;
+
         #endregion
 
         #region Connect and disconnect
@@ -506,18 +520,38 @@ namespace FRTeachPendant
         }
 
         public void SendKeyCode(string ip, int keyCode)
-        {        
-            try
-            {    
-                if(robotIsConnected)
-                {
-                    int status = MkWebClient.SimTpKey(EchoBaseUrl(ip), keyCode.ToString());
-                }
-            }
-            catch(Exception ex)
+        {
+            // Only one key report may be in flight. If a previous request has
+            // not finished yet, drop this press instead of stacking HTTP calls.
+            if (!robotIsConnected || IsDisposed || string.IsNullOrWhiteSpace(ip))
+                return;
+            if (Interlocked.CompareExchange(ref keySending, 1, 0) != 0)
+                return;
+
+            string baseUrl = EchoBaseUrl(ip);
+            string code = keyCode.ToString();
+
+            // Run the HTTP request off the UI thread so the pendant stays
+            // responsive even if the controller is slow to answer.
+            Task.Run(() =>
             {
-                MessageBox.Show("Error sending key code: " + ex.Message);
-            }
+                try
+                {
+                    MkWebClient.SimTpKey(baseUrl, code);
+                }
+                catch (Exception ex)
+                {
+                    // Ignore network errors in the UI; the connection timer
+                    // detects a real disconnect. Record them for crash analysis.
+                    DiagnosticLog.Warn(
+                        ex,
+                        "SIM_KEY request failed. BaseUrl=" + baseUrl + ", keyCode=" + code);
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref keySending, 0);
+                }
+            });
         }
         #endregion
 
@@ -1054,21 +1088,9 @@ namespace FRTeachPendant
 
         private void LogWebView2Failure(Exception ex)
         {
-            try
-            {
-                string folder = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "FRTeachPendant");
-                Directory.CreateDirectory(folder);
-                System.IO.File.AppendAllText(
-                    Path.Combine(folder, "webview2.log"),
-                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
-                    Environment.NewLine + ex + Environment.NewLine + Environment.NewLine);
-            }
-            catch
-            {
-                // Logging must never prevent the application from starting.
-            }
+            // Keep all diagnostics in the single session log instead of a
+            // separate webview2.log file.
+            DiagnosticLog.Error(ex, "WebView2 initialization/runtime failure");
         }
 
         private async Task<bool> InitializeWebView2CoreAsync()
@@ -1146,7 +1168,10 @@ namespace FRTeachPendant
         }
 
         private void mainForm_Load(object sender, EventArgs e)
-        {   
+        {
+            DiagnosticLog.Info(
+                "Teach pendant loading: " + Text +
+                ", EchoPort=" + echoPort + ", FtpPort=" + ftpPort);
             InitWebView2();
 
             if (launchDevice != null)
@@ -1162,6 +1187,7 @@ namespace FRTeachPendant
         }
         private void mainForm_FormClosing(object sender, FormClosingEventArgs e)
         {
+            DiagnosticLog.Info("Teach pendant closing: " + Text);
             // Mark as closing so InitAll does not schedule another auto-close.
             isAutoClosing = true;
             timer1.Stop();
@@ -1662,50 +1688,86 @@ namespace FRTeachPendant
                 return;
             }
 
-            string robotIp = tb_robotIP.Text;
-            bool robotIsConnected;
-            try
-            {
-                robotIsConnected = await IsRobotConnectedAsync(robotIp);
-            }
-            catch
-            {
-                robotIsConnected = false;
-            }
-
-            // The pendant may have been closed while the connection check ran.
-            if (IsDisposed || !IsHandleCreated || isAutoClosing)
+            // The 300ms timer must not start another check while a previous one
+            // is still waiting for ping or HTTP responses.
+            if (Interlocked.CompareExchange(ref connectionCheckRunning, 1, 0) != 0)
                 return;
 
-            if (robotIsConnected)
-            {
-                this.robotIsConnected = true;
-            }
-            else
-            {
-                this.robotIsConnected = false;
-                InitAll();
-            }
+            long generation = Interlocked.Read(ref connectionCheckGeneration);
 
-            if (robotIsConnected)
+            try
             {
+                string robotIp = tb_robotIP.Text;
+                bool connectedNow;
                 try
                 {
-                    if (MkWebClient.GetIoValue(EchoBaseUrl(), IOType.OperatorPanelOutput, 7).Value == 0)
-                    {
-                        pb_TPSwitch.Image = FRTeachPendant.Properties.Resources.tpenoff;
-                    }
-                    else
-                    {
-                        pb_TPSwitch.Image = FRTeachPendant.Properties.Resources.tpenon;
-                    }
-                }catch
+                    connectedNow = await IsRobotConnectedAsync(robotIp);
+                }
+                catch (Exception ex)
                 {
-                    pb_TPSwitch.Image = FRTeachPendant.Properties.Resources.tpenoff;
+                    DiagnosticLog.Warn(ex, "Connection check threw an exception");
+                    connectedNow = false;
                 }
 
-            }
+                // The pendant may have been closed or reconnected while the
+                // check was running. A stale result must not change the state.
+                if (IsDisposed || !IsHandleCreated || isAutoClosing ||
+                    Interlocked.Read(ref connectionCheckGeneration) != generation)
+                    return;
 
+                if (connectedNow)
+                {
+                    consecutiveConnectionFailures = 0;
+                    robotIsConnected = true;
+
+                    // Read the TP switch on a worker thread. A slow controller
+                    // must never block the UI thread from this 300ms timer.
+                    string echoBaseUrl = EchoBaseUrl(robotIp);
+                    try
+                    {
+                        var ioValue = await Task.Run(
+                            () => MkWebClient.GetIoValue(echoBaseUrl, IOType.OperatorPanelOutput, 7));
+
+                        if (IsDisposed || !IsHandleCreated || isAutoClosing ||
+                            Interlocked.Read(ref connectionCheckGeneration) != generation)
+                            return;
+
+                        pb_TPSwitch.Image = ioValue != null && ioValue.Value != 0
+                            ? FRTeachPendant.Properties.Resources.tpenon
+                            : FRTeachPendant.Properties.Resources.tpenoff;
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticLog.Warn(ex, "Failed to read TP switch state");
+                        if (!IsDisposed && IsHandleCreated && !isAutoClosing &&
+                            Interlocked.Read(ref connectionCheckGeneration) == generation)
+                            pb_TPSwitch.Image = FRTeachPendant.Properties.Resources.tpenoff;
+                    }
+                }
+                else
+                {
+                    consecutiveConnectionFailures++;
+                    DiagnosticLog.Warn(
+                        "Connection check failed " + consecutiveConnectionFailures +
+                        "/" + DisconnectFailureThreshold + " times; keeping current state for now");
+
+                    if (consecutiveConnectionFailures >= DisconnectFailureThreshold)
+                    {
+                        DiagnosticLog.Warn("Connection check failed repeatedly; disconnecting");
+                        consecutiveConnectionFailures = 0;
+                        robotIsConnected = false;
+                        InitAll();
+                    }
+                }
+            }
+            finally
+            {
+                // InitAll() bumps the generation when it invalidates an in-flight
+                // check. In that case the old check must not release the lock of
+                // a newer check that may already have started.
+                if (Interlocked.Read(ref connectionCheckGeneration) == generation)
+                    Interlocked.Exchange(ref connectionCheckRunning, 0);
+            }
         }
         #endregion
 
@@ -1716,10 +1778,18 @@ namespace FRTeachPendant
                 return;
 
             timer1.Stop();
-            
+
+            // Invalidate any in-flight connection check so its late result
+            // cannot undo this disconnect, then allow the next check to run.
+            Interlocked.Increment(ref connectionCheckGeneration);
+            Interlocked.Exchange(ref connectionCheckRunning, 0);
+            consecutiveConnectionFailures = 0;
+
             ftpClient = null;
         
             robotIsConnected = false;
+            // Release any stuck key-send state so a fresh connection can send.
+            Interlocked.Exchange(ref keySending, 0);
             pnKeyboard.Enabled = false;
             this.AllowDrop = false;
             bt_ConnectRobot.Text = "Connect";

@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace FRTeachPendant
@@ -16,12 +18,79 @@ namespace FRTeachPendant
         [STAThread]
         static void Main()
         {
-            AddSupportRuntimeDirectories();
+            // Recreate the single diagnostic log before anything else so even
+            // startup failures are captured in the current session file.
+            DiagnosticLog.Initialize();
+            DiagnosticLog.Info("Application starting");
 
-            CheckUifRegistration();
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += Application_ThreadException;
+            AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+            TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
+            Application.ApplicationExit += Application_ApplicationExit;
 
-            Application.EnableVisualStyles();
-            Application.Run(new DeviceManagerForm());
+            try
+            {
+                AddSupportRuntimeDirectories();
+
+                CheckUifRegistration();
+
+                Application.EnableVisualStyles();
+                DiagnosticLog.Info("Loading DeviceManagerForm");
+                Application.Run(new DeviceManagerForm());
+                DiagnosticLog.Info("Application exited normally");
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Fatal("Fatal exception in Main", ex);
+                ShowCrashMessage("The application encountered a fatal error and will close.", ex);
+            }
+        }
+
+        private static void Application_ThreadException(object sender, ThreadExceptionEventArgs e)
+        {
+            DiagnosticLog.Error(e.Exception, "Unhandled UI thread exception");
+            ShowCrashMessage("The application encountered an error. Details have been written to the diagnostic log.", e.Exception);
+        }
+
+        private static void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
+        {
+            Exception ex = e.ExceptionObject as Exception;
+            string context = "Unhandled background-thread exception; terminating=" + e.IsTerminating;
+            if (ex != null)
+                DiagnosticLog.Fatal(context, ex);
+            else
+                DiagnosticLog.Fatal(context + "; object=" + (e.ExceptionObject ?? "<null>"), null);
+        }
+
+        private static void TaskScheduler_UnobservedTaskException(object sender, UnobservedTaskExceptionEventArgs e)
+        {
+            DiagnosticLog.Error(e.Exception, "Unobserved task exception");
+            e.SetObserved();
+        }
+
+        private static void Application_ApplicationExit(object sender, EventArgs e)
+        {
+            DiagnosticLog.Info("ApplicationExit event received");
+            DiagnosticLog.Flush();
+        }
+
+        private static void ShowCrashMessage(string message, Exception ex)
+        {
+            try
+            {
+                MessageBox.Show(
+                    message + Environment.NewLine + Environment.NewLine +
+                    "Log file: " + DiagnosticLog.FilePath + Environment.NewLine +
+                    "Error: " + (ex != null ? ex.Message : "<none>"),
+                    "FRiPendant",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            catch
+            {
+                // The message box must never hide the original crash.
+            }
         }
 
         private static void CheckUifRegistration()
@@ -42,6 +111,9 @@ namespace FRTeachPendant
 
             if (missing.Count == 0)
                 return;
+
+            DiagnosticLog.Warn(
+                "Missing UIF type libraries: " + string.Join(", ", missing.ToArray()));
 
             MessageBox.Show(
                 "FANUC UIF 控件注册不完整。" + Environment.NewLine +
@@ -118,9 +190,10 @@ namespace FRTeachPendant
                     return key != null;
                 }
             }
-            catch (SecurityException)
+            catch (SecurityException ex)
             {
                 // The current user may not have sufficient permission to access the registry key
+                DiagnosticLog.Warn(ex, "Insufficient permission to read registry key: " + path);
                 Console.WriteLine("Insufficient permission to check the registry key.");
                 return false;
             }

@@ -75,15 +75,15 @@ Name: "{app}"; Permissions: users-modify
 ; Main application files. The generated devices.xml is excluded here and
 ; installed from the default template below on every run.
 Source: "FRTeachPendant\bin\Release\*"; \
-  Excludes: "devices.xml;robot_ip.txt"; \
+  Excludes: "devices.xml,robot_ip.txt,diagnostic.log"; \
   DestDir: "{app}\bin"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Default empty device library. Overwritten on every install so the list
-; always starts with no devices.
+; Default empty device library. Installed only when no devices.xml exists so
+; upgrades and repairs preserve the user's current device configuration.
 Source: "Config\devices.xml"; \
   DestDir: "{app}\bin"; \
-  Flags: ignoreversion
+  Flags: onlyifdoesntexist
 
 ; FANUC UIF files. Installed only when the user keeps the UIF option selected.
 ; Runtime dependencies are intentionally kept outside Support\UIF; each runtime
@@ -1228,28 +1228,29 @@ begin
 end;
 
 
-{ Deletes any existing device library and the obsolete robot_ip.txt before
-  files are installed. Both the executable-side file and the legacy
-  LocalAppData copy are removed so every install starts with the empty default
-  devices.xml and no old devices can be migrated back on first launch. }
-procedure ResetDeviceLibrary();
+{ Removes obsolete/runtime files before installation. devices.xml is
+  deliberately preserved: upgrades and repairs must keep the existing device
+  library, and the default empty file is installed only when it is missing. }
+procedure CleanupObsoleteAndRuntimeFiles();
 var
-  DeviceConfigPath: String;
-  LegacyConfigPath: String;
   LegacyIpPath: String;
+  DiagnosticLogPath: String;
+  LegacyWebViewLogPath: String;
 begin
-  DeviceConfigPath := ExpandConstant('{app}\bin\devices.xml');
-  if FileExists(DeviceConfigPath) then
-    DeleteFile(DeviceConfigPath);
-
-  LegacyConfigPath := ExpandConstant('{localappdata}\FRTeachPendant\devices.xml');
-  if FileExists(LegacyConfigPath) then
-    DeleteFile(LegacyConfigPath);
-
   { The device manager no longer imports a single IP from this legacy file. }
   LegacyIpPath := ExpandConstant('{app}\bin\robot_ip.txt');
   if FileExists(LegacyIpPath) then
     DeleteFile(LegacyIpPath);
+
+  { The application recreates its single diagnostic log on every launch. }
+  DiagnosticLogPath := ExpandConstant('{app}\bin\diagnostic.log');
+  if FileExists(DiagnosticLogPath) then
+    DeleteFile(DiagnosticLogPath);
+
+  { Older builds wrote a separate WebView2 log; remove that stale file. }
+  LegacyWebViewLogPath := ExpandConstant('{localappdata}\FRTeachPendant\webview2.log');
+  if FileExists(LegacyWebViewLogPath) then
+    DeleteFile(LegacyWebViewLogPath);
 end;
 
 
@@ -1260,7 +1261,7 @@ var
 begin
   if CurStep = ssInstall then
   begin
-    ResetDeviceLibrary();
+    CleanupObsoleteAndRuntimeFiles();
     Exit;
   end;
 
@@ -1428,6 +1429,10 @@ Filename: "{app}\bin\{#MyAppExeName}"; \
 [UninstallDelete]
 ; Remove the obsolete single-IP file left by older versions.
 Type: files; Name: "{app}\bin\robot_ip.txt"
+
+; Remove the runtime diagnostic log and the obsolete WebView2-only log.
+Type: files; Name: "{app}\bin\diagnostic.log"
+Type: files; Name: "{localappdata}\FRTeachPendant\webview2.log"
 
 ; Remove the complete application directory during uninstallation.
 Type: filesandordirs; Name: "{app}"

@@ -51,6 +51,9 @@ namespace FRTeachPendant
             BackColor = Color.FromArgb(247, 249, 252);
 
             library = DeviceStore.Load();
+            DiagnosticLog.Info(
+                "Device manager initialized with " + library.Devices.Count +
+                " device(s) from " + DeviceStore.DataFilePath);
 
             BuildUi();
             BuildFolderTree();
@@ -60,7 +63,11 @@ namespace FRTeachPendant
             scanTimer.Tick += ScanTimer_Tick;
             scanTimer.Start();
 
-            Shown += (s, e) => StartScan();
+            Shown += (s, e) =>
+            {
+                DiagnosticLog.Info("Device manager shown; starting initial scan");
+                StartScan();
+            };
             FormClosing += DeviceManagerForm_FormClosing;
         }
 
@@ -850,9 +857,12 @@ namespace FRTeachPendant
                                 UpdateSummary();
                             }));
                         }
-                        catch
+                        catch (Exception ex)
                         {
                             // A single failed probe must not abort the whole scan.
+                            DiagnosticLog.Warn(
+                                ex,
+                                "Device scan failed for " + device.Name + " (" + device.Ip + ")");
                         }
                         finally
                         {
@@ -929,6 +939,7 @@ namespace FRTeachPendant
 
         private void DeviceManagerForm_FormClosing(object sender, FormClosingEventArgs e)
         {
+            DiagnosticLog.Info("Device manager closing");
             if (scanCancellation != null)
                 scanCancellation.Cancel();
             scanTimer.Stop();
@@ -939,9 +950,11 @@ namespace FRTeachPendant
                 {
                     form.Close();
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Ignore closing errors during application shutdown.
+                    // Ignore closing errors during application shutdown, but
+                    // keep them in the session log for crash analysis.
+                    DiagnosticLog.Warn(ex, "Failed to close pendant window during shutdown");
                 }
             }
         }

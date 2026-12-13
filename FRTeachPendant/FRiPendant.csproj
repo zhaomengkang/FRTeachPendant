@@ -127,6 +127,7 @@
     <Compile Include="DeviceEditForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="DiagnosticLog.cs" />
     <Compile Include="RobotChecker.cs" />
     <Compile Include="InputDialog.cs">
       <SubType>Form</SubType>
