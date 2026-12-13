@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -12,9 +13,12 @@ namespace FRTeachPendant
     public partial class DeviceManagerForm : Form
     {
         private const int StatusColumnIndex = 0;
+        private const string SearchHint = "Search name / IP / user";
 
         private readonly TreeView tvFolders = new TreeView();
         private readonly DataGridView dgvDevices = new DataGridView();
+        private readonly TextBox tbSearch = new TextBox();
+        private bool searchHintActive = true;
 
         private readonly Button btAddFolder = new Button();
         private readonly Button btRenameFolder = new Button();
@@ -26,6 +30,10 @@ namespace FRTeachPendant
 
         private readonly ContextMenuStrip folderMenu = new ContextMenuStrip();
         private readonly ContextMenuStrip deviceMenu = new ContextMenuStrip();
+        private readonly ImageList folderImages = new ImageList();
+        private const int FolderImageClosed = 0;
+        private const int FolderImageOpen = 1;
+        private const int FolderImageRoot = 2;
         private readonly System.Windows.Forms.Timer scanTimer = new System.Windows.Forms.Timer();
         private readonly Dictionary<string, mainForm> openPendantForms = new Dictionary<string, mainForm>();
 
@@ -115,6 +123,8 @@ namespace FRTeachPendant
             StyleToolButton(btRenameFolder);
             StyleToolButton(btDeleteFolder);
 
+            SetupFolderImages();
+
             tvFolders.Dock = DockStyle.Fill;
             tvFolders.HideSelection = false;
             tvFolders.AllowDrop = true;
@@ -123,6 +133,10 @@ namespace FRTeachPendant
             tvFolders.ForeColor = Color.FromArgb(38, 50, 56);
             tvFolders.Font = new Font("Segoe UI", 9F);
             tvFolders.LineColor = Color.FromArgb(214, 223, 234);
+            tvFolders.ImageList = folderImages;
+            tvFolders.ItemHeight = 24;
+            tvFolders.BeforeExpand += TvFolders_BeforeExpand;
+            tvFolders.BeforeCollapse += TvFolders_BeforeCollapse;
             tvFolders.AfterSelect += TvFolders_AfterSelect;
             tvFolders.ContextMenuStrip = folderMenu;
             tvFolders.NodeMouseClick += TvFolders_NodeMouseClick;
@@ -166,6 +180,21 @@ namespace FRTeachPendant
             StyleToolButton(btEditDevice);
             StyleToolButton(btDeleteDevice);
             StyleToolButton(btRefreshStatus);
+
+            // Search box: sits to the right of the tool buttons with a fixed
+            // width. Uses a grey hint until the user types.
+            tbSearch.Text = SearchHint;
+            tbSearch.ForeColor = Color.FromArgb(140, 150, 165);
+            tbSearch.Font = new Font("Segoe UI", 9F);
+            tbSearch.BorderStyle = BorderStyle.FixedSingle;
+            tbSearch.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            int searchX = 6 + 4 * (78 + 6);
+            tbSearch.Location = new Point(searchX, 8);
+            tbSearch.Size = new Size(240, 26);
+            tbSearch.GotFocus += TbSearch_GotFocus;
+            tbSearch.LostFocus += TbSearch_LostFocus;
+            tbSearch.TextChanged += TbSearch_TextChanged;
+            toolbar.Controls.Add(tbSearch);
 
             dgvDevices.Dock = DockStyle.Fill;
             dgvDevices.AllowUserToAddRows = false;
@@ -263,12 +292,90 @@ namespace FRTeachPendant
 
         #region Folder management
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SHFILEINFO
+        {
+            public IntPtr hIcon;
+            public int iIcon;
+            public uint dwAttributes;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string szDisplayName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
+            public string szTypeName;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SHGetFileInfo(
+            string pszPath, uint dwFileAttributes, out SHFILEINFO psfi,
+            uint cbFileInfo, uint uFlags);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
+        private const uint SHGFI_ICON = 0x000000100;
+        private const uint SHGFI_SMALLICON = 0x000000001;
+        private const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
+        private const uint FILE_ATTRIBUTE_DIRECTORY = 0x000000010;
+        private const uint SHGFI_OPENICON = 0x000000002;
+
+        private static Icon ExtractFolderIcon(bool open)
+        {
+            SHFILEINFO info = new SHFILEINFO();
+            uint flags = SHGFI_ICON | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES;
+            if (open)
+                flags |= SHGFI_OPENICON;
+            IntPtr result = SHGetFileInfo(
+                "folder", FILE_ATTRIBUTE_DIRECTORY, out info,
+                (uint)Marshal.SizeOf(typeof(SHFILEINFO)), flags);
+            if (result == IntPtr.Zero || info.hIcon == IntPtr.Zero)
+                return null;
+
+            Icon icon = (Icon)Icon.FromHandle(info.hIcon).Clone();
+            DestroyIcon(info.hIcon);
+            return icon;
+        }
+
+        private void SetupFolderImages()
+        {
+            try
+            {
+                folderImages.ImageSize = new Size(16, 16);
+                folderImages.ColorDepth = ColorDepth.Depth32Bit;
+
+                Icon closed = ExtractFolderIcon(false);
+                Icon open = ExtractFolderIcon(true);
+
+                // Always add three slots so the image indices are stable:
+                // closed folder, open folder, root (a distinct open folder).
+                folderImages.Images.Add(closed ?? (open != null ? (Icon)open.Clone() : CreateBlankIcon()));
+                folderImages.Images.Add(open ?? (closed != null ? (Icon)closed.Clone() : CreateBlankIcon()));
+                Icon rootIcon = ExtractFolderIcon(true);
+                folderImages.Images.Add(rootIcon ?? (open != null ? (Icon)open.Clone() : CreateBlankIcon()));
+            }
+            catch
+            {
+                // Folder icons are cosmetic; an empty ImageList is acceptable.
+            }
+        }
+
+        private static Icon CreateBlankIcon()
+        {
+            using (Bitmap bmp = new Bitmap(16, 16))
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.Transparent);
+                return Icon.FromHandle(bmp.GetHicon());
+            }
+        }
+
         private void BuildFolderTree()
         {
             tvFolders.Nodes.Clear();
             TreeNode root = new TreeNode("All devices");
             root.Tag = DeviceStore.RootFolderId;
             root.NodeFont = new Font("Segoe UI", 9F, FontStyle.Bold);
+            root.ImageIndex = FolderImageRoot;
+            root.SelectedImageIndex = FolderImageRoot;
             tvFolders.Nodes.Add(root);
 
             AddFolderNodes(root, string.Empty);
@@ -291,9 +398,31 @@ namespace FRTeachPendant
             {
                 TreeNode node = new TreeNode(folder.Name);
                 node.Tag = folder.Id;
+                node.ImageIndex = FolderImageClosed;
+                node.SelectedImageIndex = FolderImageOpen;
                 parent.Nodes.Add(node);
                 AddFolderNodes(node, folder.Id);
             }
+        }
+
+        private void TvFolders_BeforeExpand(object sender, TreeViewCancelEventArgs e)
+        {
+            if (IsLockedFolderNode(e.Node))
+                return;
+            e.Node.ImageIndex = FolderImageOpen;
+        }
+
+        private void TvFolders_BeforeCollapse(object sender, TreeViewCancelEventArgs e)
+        {
+            if (IsLockedFolderNode(e.Node))
+                return;
+            e.Node.ImageIndex = FolderImageClosed;
+        }
+
+        private static bool IsLockedFolderNode(TreeNode node)
+        {
+            return node != null && node.Tag != null &&
+                   IsLockedFolder(node.Tag.ToString());
         }
 
         private string GetSelectedFolderId()
@@ -319,6 +448,7 @@ namespace FRTeachPendant
         {
             currentFolderId = GetSelectedFolderId();
             bool locked = IsLockedFolder(currentFolderId);
+            btAddFolder.Enabled = !string.Equals(currentFolderId, DeviceStore.UnassignedFolderId, StringComparison.OrdinalIgnoreCase);
             btRenameFolder.Enabled = !locked;
             btDeleteFolder.Enabled = !locked;
             RefreshDeviceList();
@@ -330,6 +460,7 @@ namespace FRTeachPendant
                 return;
             tvFolders.SelectedNode = e.Node;
             bool locked = IsLockedFolder(GetSelectedFolderId());
+            folderMenu.Items[0].Enabled = !string.Equals(GetSelectedFolderId(), DeviceStore.UnassignedFolderId, StringComparison.OrdinalIgnoreCase);
             folderMenu.Items[3].Enabled = !locked;
             folderMenu.Items[4].Enabled = !locked;
         }
@@ -459,6 +590,9 @@ namespace FRTeachPendant
 
         private void AddFolder(string parentId)
         {
+            if (string.Equals(parentId, DeviceStore.UnassignedFolderId, StringComparison.OrdinalIgnoreCase))
+                return;
+
             string name = ShowInput("New folder", "Folder name:", string.Empty);
             if (string.IsNullOrEmpty(name))
                 return;
@@ -598,12 +732,21 @@ namespace FRTeachPendant
             dgvDevices.SuspendLayout();
             dgvDevices.Rows.Clear();
 
-            bool showAll = string.Equals(currentFolderId, DeviceStore.RootFolderId, StringComparison.OrdinalIgnoreCase);
-            List<string> folderIds = DeviceStore.GetDescendantFolderIds(library, currentFolderId);
+            string query = GetSearchQuery();
+            // A search is global: it finds devices in any folder, otherwise the
+            // list follows the currently selected folder.
+            bool searching = query.Length > 0;
+            bool showAll = searching ||
+                string.Equals(currentFolderId, DeviceStore.RootFolderId, StringComparison.OrdinalIgnoreCase);
+            List<string> folderIds = searching
+                ? null
+                : DeviceStore.GetDescendantFolderIds(library, currentFolderId);
 
             foreach (DeviceEntry device in library.Devices)
             {
                 if (!showAll && !folderIds.Contains(device.FolderId))
+                    continue;
+                if (searching && !DeviceMatchesQuery(device, query))
                     continue;
 
                 int row = dgvDevices.Rows.Add(
@@ -618,6 +761,52 @@ namespace FRTeachPendant
 
             dgvDevices.ResumeLayout();
             UpdateSummary();
+        }
+
+        private string GetSearchQuery()
+        {
+            if (searchHintActive || tbSearch == null)
+                return string.Empty;
+            return (tbSearch.Text ?? string.Empty).Trim();
+        }
+
+        private static bool DeviceMatchesQuery(DeviceEntry device, string query)
+        {
+            return Contains(device.Name, query) ||
+                   Contains(device.Ip, query) ||
+                   Contains(device.UserName, query);
+        }
+
+        private static bool Contains(string value, string query)
+        {
+            return !string.IsNullOrEmpty(value) &&
+                   value.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void TbSearch_GotFocus(object sender, EventArgs e)
+        {
+            if (!searchHintActive)
+                return;
+            searchHintActive = false;
+            tbSearch.Text = string.Empty;
+            tbSearch.ForeColor = Color.FromArgb(38, 50, 56);
+        }
+
+        private void TbSearch_LostFocus(object sender, EventArgs e)
+        {
+            if (!string.IsNullOrEmpty(tbSearch.Text))
+                return;
+            searchHintActive = true;
+            tbSearch.Text = SearchHint;
+            tbSearch.ForeColor = Color.FromArgb(140, 150, 165);
+            RefreshDeviceList();
+        }
+
+        private void TbSearch_TextChanged(object sender, EventArgs e)
+        {
+            if (searchHintActive)
+                return;
+            RefreshDeviceList();
         }
 
         private static string StatusText(DeviceReachability status)
