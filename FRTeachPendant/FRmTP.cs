@@ -372,13 +372,27 @@ namespace FRTeachPendant
 
         private void UpdateUI(Action action)
         {
-            if (InvokeRequired)
+            if (action == null || IsDisposed || !IsHandleCreated)
+                return;
+
+            try
             {
-                Invoke(action);
+                if (InvokeRequired)
+                {
+                    Invoke(action);
+                }
+                else if (!IsDisposed && IsHandleCreated)
+                {
+                    action();
+                }
             }
-            else
+            catch (ObjectDisposedException)
             {
-                action();
+                // The pendant window was closed while a background task was running.
+            }
+            catch (InvalidOperationException)
+            {
+                // The window handle is no longer available during shutdown.
             }
         }
         #endregion
@@ -1139,6 +1153,8 @@ namespace FRTeachPendant
             {
                 BeginInvoke(new Action(() =>
                 {
+                    if (IsDisposed || !IsHandleCreated || isAutoClosing)
+                        return;
                     if (bt_ConnectRobot.Text == "Connect")
                         bt_ConnectRobot_Click(this, EventArgs.Empty);
                 }));
@@ -1148,6 +1164,7 @@ namespace FRTeachPendant
         {
             // Mark as closing so InitAll does not schedule another auto-close.
             isAutoClosing = true;
+            timer1.Stop();
             InitAll();
         }
         #endregion
@@ -1637,7 +1654,29 @@ namespace FRTeachPendant
 
         private async void timer1_Tick(object sender, EventArgs e)
         {
-            bool robotIsConnected = await IsRobotConnectedAsync(tb_robotIP.Text);
+            // Stop immediately if the window is closing; an async wait below can
+            // otherwise resume after controls have already been disposed.
+            if (IsDisposed || !IsHandleCreated || isAutoClosing)
+            {
+                timer1.Stop();
+                return;
+            }
+
+            string robotIp = tb_robotIP.Text;
+            bool robotIsConnected;
+            try
+            {
+                robotIsConnected = await IsRobotConnectedAsync(robotIp);
+            }
+            catch
+            {
+                robotIsConnected = false;
+            }
+
+            // The pendant may have been closed while the connection check ran.
+            if (IsDisposed || !IsHandleCreated || isAutoClosing)
+                return;
+
             if (robotIsConnected)
             {
                 this.robotIsConnected = true;
@@ -1664,7 +1703,7 @@ namespace FRTeachPendant
                 {
                     pb_TPSwitch.Image = FRTeachPendant.Properties.Resources.tpenoff;
                 }
-                
+
             }
 
         }
@@ -1673,6 +1712,9 @@ namespace FRTeachPendant
         #region Initialize
         private void InitAll()
         {
+            if (IsDisposed || !IsHandleCreated)
+                return;
+
             timer1.Stop();
             
             ftpClient = null;
@@ -1684,7 +1726,14 @@ namespace FRTeachPendant
             bt_ConnectRobot.BackColor = Color.White;
             lb_HostName.Text = "";
 
-            wb_CGTP_IE.Navigate("about:blank");
+            try
+            {
+                wb_CGTP_IE.Navigate("about:blank");
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
             if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
                 wb_CGTP_Edge.Source = new Uri("about:blank");
 

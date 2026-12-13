@@ -31,6 +31,7 @@ namespace FRTeachPendant
         private DeviceLibraryData library;
         private string currentFolderId = DeviceStore.RootFolderId;
         private bool scanning;
+        private bool scanPending;
         private CancellationTokenSource scanCancellation;
 
         private sealed class DragPayload
@@ -706,6 +707,7 @@ namespace FRTeachPendant
             DeviceStore.Save(library);
             BuildFolderTree();
             RefreshDeviceList();
+            StartScan();
         }
 
         private void BtEditDevice_Click(object sender, EventArgs e)
@@ -727,6 +729,7 @@ namespace FRTeachPendant
             DeviceStore.Save(library);
             BuildFolderTree();
             RefreshDeviceList();
+            StartScan();
         }
 
         private void BtDeleteDevice_Click(object sender, EventArgs e)
@@ -793,14 +796,20 @@ namespace FRTeachPendant
 
         private void StartScan()
         {
-            if (scanning || library.Devices.Count == 0)
+            if (library.Devices.Count == 0)
             {
-                if (library.Devices.Count == 0)
-                    UpdateSummary();
+                UpdateSummary();
+                return;
+            }
+
+            if (scanning)
+            {
+                scanPending = true;
                 return;
             }
 
             scanning = true;
+            scanPending = false;
             scanCancellation = new CancellationTokenSource();
             CancellationToken token = scanCancellation.Token;
             List<DeviceEntry> devices = new List<DeviceEntry>(library.Devices);
@@ -862,6 +871,8 @@ namespace FRTeachPendant
                     if (IsDisposed)
                         return;
                     scanning = false;
+                    if (scanPending && !token.IsCancellationRequested)
+                        StartScan();
                 }));
             });
         }
@@ -888,11 +899,22 @@ namespace FRTeachPendant
             if (!pingOk)
                 return DeviceReachability.Offline;
 
-            // Only a recognized FANUC controller counts as Online.
+            // Only a recognized FANUC controller counts as Online. Bound the
+            // FTP probe so a slow controller cannot delay the status update.
             string robotType = string.Empty;
             try
             {
-                robotType = await Task.Run(() => RobotChecker.GetRobotVersion(device.Ip, device.FtpPort));
+                Task<string> versionTask = Task.Run(
+                    () => RobotChecker.GetRobotVersion(device.Ip, device.FtpPort));
+                Task completed = await Task.WhenAny(versionTask, Task.Delay(2500));
+                if (completed == versionTask)
+                    robotType = await versionTask;
+                else
+                {
+                    Task observed = versionTask.ContinueWith(
+                        t => { var ignored = t.Exception; },
+                        TaskScheduler.Default);
+                }
             }
             catch
             {

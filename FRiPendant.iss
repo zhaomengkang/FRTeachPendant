@@ -157,9 +157,16 @@ const
     including old inbound rules created by earlier installs, before adding
     exactly one outbound rule of each. }
   FirewallAppRule = 'FRiPendant';
+  FirewallWebView2Rule = 'FRiPendant WebView2';
   FirewallPort80Rule = 'FRiPendant TCP 80';
   FirewallPort21Rule = 'FRiPendant TCP 21';
   FirewallPort3080Rule = 'FRiPendant TCP 3080';
+  FirewallPort60005Rule = 'FRiPendant TCP 60005';
+  FirewallPort60005InRule = 'FRiPendant TCP 60005 In';
+  FirewallPort60005OutRule = 'FRiPendant TCP 60005 Out';
+  FirewallPort60006InRule = 'FRiPendant TCP 60006 In';
+  FirewallPort60006OutRule = 'FRiPendant TCP 60006 Out';
+  FirewallFtpPasvRule = 'FRiPendant FTP PASV';
 
 var
   { Indicates whether a fatal installation error occurred. }
@@ -348,6 +355,52 @@ begin
 end;
 
 
+{ Returns the installed WebView2 msedgewebview2.exe path. WebView2 renders
+  the ECHO page in its own process, so an application-scoped rule for
+  FRiPendant.exe alone does not cover that traffic. }
+function GetWebView2Exe(): String;
+var
+  Root: String;
+  FindRec: TFindRec;
+  Candidate: String;
+begin
+  Result := '';
+
+  if not RegQueryStringValue(
+       HKLM32,
+       'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2ClientId,
+       'location',
+       Root) then
+  begin
+    if not RegQueryStringValue(
+         HKLM64,
+         'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2ClientId,
+         'location',
+         Root) then
+      Exit;
+  end;
+
+  if Root = '' then
+    Exit;
+
+  if FindFirst(AddBackslash(Root) + '*', FindRec) then
+  begin
+    try
+      repeat
+        Candidate := AddBackslash(AddBackslash(Root) + FindRec.Name) + 'msedgewebview2.exe';
+        if FileExists(Candidate) then
+        begin
+          Result := Candidate;
+          Exit;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+
 { Removes every FRiPendant firewall rule, including stale duplicates left
   behind by earlier installs or repairs. netsh deletes all rules matching
   the given name, so this is also the cleanup path for old rule variants. }
@@ -361,6 +414,10 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(
     'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallWebView2Rule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
     'advfirewall firewall delete rule name="' + FirewallPort80Rule + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(
@@ -371,27 +428,73 @@ begin
     'netsh.exe',
     'advfirewall firewall delete rule name="' + FirewallPort3080Rule + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallPort60005Rule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallPort60005InRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallPort60005OutRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallPort60006InRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallPort60006OutRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallFtpPasvRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 
-{ Creates exactly one firewall rule for the application and one per remote
-  port. FRiPendant is the client and connects out to the robot controller,
-  so these must be outbound (dir=out) rules. Called on every install/repair:
-  deleting first guarantees no duplicates and removes old inbound rules. }
+{ Creates the firewall rules required by FRiPendant. Most traffic is
+  outbound to the controller, but FANUC ECHO calls back into the PC on
+  TCP 60005/60006, so those ports also need inbound rules. FTP uses PASV,
+  whose data port is negotiated dynamically; the application-scoped PASV
+  rule covers those high ports. WebView2 renders the ECHO page in a
+  separate process and therefore gets its own outbound rule. }
 procedure EnsureFirewallRules();
 var
   ResultCode: Integer;
   AppExe: String;
+  WebView2Exe: String;
 begin
   RemoveFirewallRules();
 
   AppExe := ExpandConstant('{app}\bin\{#MyAppExeName}');
+  WebView2Exe := GetWebView2Exe();
 
+  { Main executable: all outbound traffic, including FTP PASV data ports. }
   Exec(
     'netsh.exe',
     'advfirewall firewall add rule name="' + FirewallAppRule +
     '" dir=out action=allow program="' + AppExe +
     '" enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { WebView2 process: ECHO page and its subresources. }
+  if WebView2Exe <> '' then
+    Exec(
+      'netsh.exe',
+      'advfirewall firewall add rule name="' + FirewallWebView2Rule +
+      '" dir=out action=allow program="' + WebView2Exe +
+      '" enable=yes profile=domain,private,public',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { Explicit FTP PASV data range, scoped to FRiPendant.exe. }
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallFtpPasvRule +
+    '" dir=out action=allow program="' + AppExe +
+    '" protocol=TCP remoteport=1024-65535 enable=yes profile=domain,private,public',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
   { TCP 80 - ECHO pages on the robot controller (remote port). }
@@ -413,6 +516,35 @@ begin
     'netsh.exe',
     'advfirewall firewall add rule name="' + FirewallPort3080Rule +
     '" dir=out action=allow protocol=TCP remoteport=3080 enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { Keep the old outbound-only 60005 rule name for compatibility, then add
+    the complete bidirectional 60005/60006 rule set. }
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallPort60005Rule +
+    '" dir=out action=allow protocol=TCP remoteport=60005 enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallPort60005InRule +
+    '" dir=in action=allow protocol=TCP localport=60005 enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallPort60005OutRule +
+    '" dir=out action=allow protocol=TCP remoteport=60005 enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallPort60006InRule +
+    '" dir=in action=allow protocol=TCP localport=60006 enable=yes profile=domain,private,public',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall add rule name="' + FirewallPort60006OutRule +
+    '" dir=out action=allow protocol=TCP remoteport=60006 enable=yes profile=domain,private,public',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
