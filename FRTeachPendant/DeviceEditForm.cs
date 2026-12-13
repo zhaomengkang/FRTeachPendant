@@ -190,7 +190,10 @@ namespace FRTeachPendant
             numFtpPort.Value = Device.FtpPort > 0 && Device.FtpPort <= 65535 ? Device.FtpPort : 21;
         }
 
-        private bool IsDuplicateIp(string ip)
+        // A device is considered the same only when IP, echo port and FTP port
+        // all match. The same controller can therefore be added several times
+        // as long as at least one of those values differs.
+        private bool IsDuplicateDevice(string ip, int echoPort, int ftpPort)
         {
             if (library == null || library.Devices == null)
                 return false;
@@ -199,7 +202,9 @@ namespace FRTeachPendant
             {
                 if (existing == Device)
                     continue;
-                if (string.Equals(existing.Ip, ip, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(existing.Ip, ip, StringComparison.OrdinalIgnoreCase)
+                    && existing.EchoPort == echoPort
+                    && existing.FtpPort == ftpPort)
                     return true;
             }
             return false;
@@ -221,9 +226,13 @@ namespace FRTeachPendant
                 DialogResult = DialogResult.None;
                 return;
             }
-            if (IsDuplicateIp(ip))
+            int echoPort = (int)numEchoPort.Value;
+            int ftpPort = (int)numFtpPort.Value;
+            if (IsDuplicateDevice(ip, echoPort, ftpPort))
             {
-                MessageBox.Show("A device with this IP address already exists.", "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(
+                    "A device with the same IP address, echo port and FTP port already exists.",
+                    "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 DialogResult = DialogResult.None;
                 return;
             }
@@ -232,8 +241,8 @@ namespace FRTeachPendant
             Device.Ip = ip;
             Device.UserName = tbUser.Text.Trim();
             Device.Password = tbPassword.Text;
-            Device.EchoPort = (int)numEchoPort.Value;
-            Device.FtpPort = (int)numFtpPort.Value;
+            Device.EchoPort = echoPort;
+            Device.FtpPort = ftpPort;
             Device.Model = "Auto";
         }
     }

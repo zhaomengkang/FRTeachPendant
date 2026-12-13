@@ -38,6 +38,10 @@ namespace FRTeachPendant
         {
             InitializeComponent();
 
+            PrepareFunctionKeyRow();
+            LayoutFunctionKeys(0);
+            SetFunctionKeysEnabled(false);
+
             launchDevice = device;
             if (launchDevice != null)
             {
@@ -182,6 +186,7 @@ namespace FRTeachPendant
                             UpdateUI(() =>
                             {
                                 pnKeyboard.Enabled = false;
+                                SetFunctionKeysEnabled(false);
                                 InitAll();
                                 MessageBox.Show("Not the FANUC R-30iA,R-30iB,R-30iB Plus,R-50iA  Controller.\n");
                             });
@@ -269,6 +274,8 @@ namespace FRTeachPendant
                         // Initialize the UI based on the robot type
                         UpdateUI(() =>
                         {
+                            LayoutFunctionKeys(ControllerType(robotType));
+
                             if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
                             {
                                 wb_CGTP_IE.Visible = true;
@@ -349,6 +356,7 @@ namespace FRTeachPendant
                             bt_ConnectRobot.BackColor = Color.GreenYellow;
                             lb_HostName.Visible = true;
                             pnKeyboard.Enabled = true;
+                            SetFunctionKeysEnabled(true);
                             pnKeyboard.Visible = true;
                             pn_RobotCfg.Visible = false;
                             AllowDrop = true;
@@ -1771,6 +1779,91 @@ namespace FRTeachPendant
         }
         #endregion
 
+        #region Function key layout
+
+        private const int FunctionKeyRowTop = 515;
+
+        private Button[] FunctionKeyButtons()
+        {
+            return new[] { bt_prev, bt_f1, bt_f2, bt_f3, bt_f4, bt_f5, bt_next };
+        }
+
+        // FRTP scales its dialog units to final client pixels at 1.2 px per
+        // unit. Its seven function-row positions therefore become:
+        //   compact  : 22,82,172,262,352,442,496 -> 26,98,206,314,422,530,595
+        //   standard : 22,111,186,261,336,411,496 -> 26,133,223,313,403,493,595
+        // The WinForms buttons used to live inside an offset keyboard panel,
+        // which prevented PREV/NEXT from reaching those absolute positions.
+        private void PrepareFunctionKeyRow()
+        {
+            foreach (Button button in FunctionKeyButtons())
+            {
+                if (button == null || button.IsDisposed)
+                    continue;
+
+                if (button.Parent != this)
+                    button.Parent = this;
+
+                // Reparenting appends the button at the END of the form's
+                // Controls collection, which places it BELOW pnKeyboard in
+                // z-order. PREV/NEXT sit outside that panel and remain visible,
+                // but F1-F5 fall inside its bounds and are completely hidden.
+                // Bring the whole row to the front so all seven are drawn.
+                button.BringToFront();
+
+                button.Top = FunctionKeyRowTop;
+                button.Visible = true;
+            }
+        }
+
+        private void SetFunctionKeysEnabled(bool enabled)
+        {
+            foreach (Button button in FunctionKeyButtons())
+            {
+                if (button != null && !button.IsDisposed)
+                    button.Enabled = enabled;
+            }
+        }
+
+        // Mirrors FRTP's LayoutFunctionKeys behavior. R-30iA / R-30iB use the
+        // compact controller spacing; R-30iB Plus / R-50iA keep standard.
+        private static int ControllerType(string robotType)
+        {
+            if (string.Equals(robotType, "R-30iA", StringComparison.OrdinalIgnoreCase))
+                return 1;
+            if (string.Equals(robotType, "R-30iB", StringComparison.OrdinalIgnoreCase))
+                return 2;
+            if (string.Equals(robotType, "R-30iB Plus", StringComparison.OrdinalIgnoreCase))
+                return 3;
+            if (string.Equals(robotType, "R-50iA", StringComparison.OrdinalIgnoreCase))
+                return 4;
+            return 0;
+        }
+
+        private void LayoutFunctionKeys(int controllerType)
+        {
+            Button[] buttons = FunctionKeyButtons();
+            int[] standardLefts = { 26, 133, 223, 313, 403, 493, 595 };
+            int[] compactLefts = { 26, 98, 206, 314, 422, 530, 595 };
+            int[] lefts = controllerType == 1 || controllerType == 2
+                ? compactLefts
+                : standardLefts;
+
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                Button button = buttons[i];
+                if (button == null || button.IsDisposed)
+                    continue;
+
+                if (button.Left != lefts[i])
+                    button.Left = lefts[i];
+                if (button.Top != FunctionKeyRowTop)
+                    button.Top = FunctionKeyRowTop;
+            }
+        }
+
+        #endregion
+
         #region Initialize
         private void InitAll()
         {
@@ -1778,6 +1871,7 @@ namespace FRTeachPendant
                 return;
 
             timer1.Stop();
+            LayoutFunctionKeys(0);
 
             // Invalidate any in-flight connection check so its late result
             // cannot undo this disconnect, then allow the next check to run.
@@ -1791,6 +1885,7 @@ namespace FRTeachPendant
             // Release any stuck key-send state so a fresh connection can send.
             Interlocked.Exchange(ref keySending, 0);
             pnKeyboard.Enabled = false;
+            SetFunctionKeysEnabled(false);
             this.AllowDrop = false;
             bt_ConnectRobot.Text = "Connect";
             bt_ConnectRobot.BackColor = Color.White;
@@ -1807,7 +1902,8 @@ namespace FRTeachPendant
             if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
                 wb_CGTP_Edge.Source = new Uri("about:blank");
 
-            pnKeyboard.Enabled = false;   
+            pnKeyboard.Enabled = false;
+            SetFunctionKeysEnabled(false);
             tb_robotIP.Enabled = true; 
             lb_HostName.Visible = false;
             pn_RobotCfg.Visible = launchDevice == null;

@@ -789,7 +789,11 @@ namespace FRTeachPendant
                 if (openPendantForms.ContainsKey(device.Id))
                     openPendantForms.Remove(device.Id);
             };
-            pendant.Show(this);
+            // Show as an independent top-level window. Using the device manager
+            // as the owner makes Windows minimize/hide the pendant whenever the
+            // manager is minimized. Closing the manager still closes every
+            // pendant explicitly in DeviceManagerForm_FormClosing.
+            pendant.Show();
         }
 
         #endregion
