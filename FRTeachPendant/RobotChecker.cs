@@ -7,18 +7,24 @@ namespace FRTeachPendant
 {
     internal class RobotChecker
     {
-        public static string GetRobotVersion(string ip, int port = 21, int timeoutMs = 5000)
+        public static string GetRobotVersion(string ip, int port = 21, int timeoutMs = 3000)
         {
             try
             {
                 using (TcpClient client = new TcpClient())
                 {
-                    var ar = client.BeginConnect(ip, port, null, null);
+                    // Complete every BeginConnect with EndConnect. Leaving the
+                    // async result uncompleted makes client.Connected unreliable
+                    // and leaks the wait handle across repeated scans.
+                    IAsyncResult ar = client.BeginConnect(ip, port, null, null);
                     if (!ar.AsyncWaitHandle.WaitOne(timeoutMs))
                     {
-                        client.EndConnect(ar);
+                        try { client.EndConnect(ar); } catch { }
+                        return "Unknown";
                     }
-                   
+                    try { client.EndConnect(ar); }
+                    catch { return "Unknown"; }
+
                     if (!client.Connected)
                         return "Unknown";
 
@@ -26,6 +32,9 @@ namespace FRTeachPendant
                     stream.ReadTimeout = timeoutMs;
                     stream.WriteTimeout = timeoutMs;
 
+                    // The FTP greeting alone identifies the controller. Return
+                    // as soon as it is parsed; waiting for a QUIT reply adds up
+                    // to another full timeout and caused false Offline results.
                     string welcome = ReadLine(stream, timeoutMs);
                     if (welcome == null || !welcome.StartsWith("220 "))
                         return "Unknown";
@@ -34,10 +43,6 @@ namespace FRTeachPendant
                     if (version == null)
                         return "Unknown";
 
-                    byte[] quitBytes = Encoding.ASCII.GetBytes("QUIT\r\n");
-                    stream.Write(quitBytes, 0, quitBytes.Length);
-
-                    _ = ReadLine(stream, timeoutMs);
                     return version;
                 }
             }

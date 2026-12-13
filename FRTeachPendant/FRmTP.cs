@@ -2,6 +2,7 @@ using FRTeachPendant.Properties;
 using FTPClient;
 using Microsoft.Web.WebView2.Core;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.Eventing.Reader;
 using System.Drawing;
@@ -123,10 +124,11 @@ namespace FRTeachPendant
         // connect/disconnect controls, so an unconnected instance closes itself.
         private bool isAutoClosing = false;
 
-        // One SIM_KEY request at a time. A key pressed while a request is still
-        // in flight is dropped, so rapid clicking cannot pile up blocking HTTP
-        // calls and freeze the UI. The request itself runs on a worker thread.
-        private int keySending;
+        // SIM_KEY reports are queued and sent strictly one at a time by a single
+        // background worker. Every press is delivered in order - including the
+        // per-byte stream from the Keyboard text input - while still avoiding
+        // stacked concurrent HTTP calls that could freeze the controller/UI.
+        private int keyWorkerRunning;
 
         // Connection polling is asynchronous but the WinForms timer fires every
         // 300ms. Keep only one check in flight and require several consecutive
@@ -293,7 +295,7 @@ namespace FRTeachPendant
                                 if (edgeReady)
                                 {
                                     wb_CGTP_Edge.Visible = true;
-                                    wb_CGTP_Edge.ZoomFactor = 0.5;
+                                    wb_CGTP_Edge.ZoomFactor = 0.6;
                                     wb_CGTP_Edge.Source = url;
                                 }
                                 else
@@ -527,39 +529,82 @@ namespace FRTeachPendant
             KYDiag = 239,
         }
 
+        private readonly struct KeyReport
+        {
+            public readonly string BaseUrl;
+            public readonly int Code;
+
+            public KeyReport(string baseUrl, int code)
+            {
+                BaseUrl = baseUrl;
+                Code = code;
+            }
+        }
+
+        private readonly ConcurrentQueue<KeyReport> keyReports = new ConcurrentQueue<KeyReport>();
+
         public void SendKeyCode(string ip, int keyCode)
         {
-            // Only one key report may be in flight. If a previous request has
-            // not finished yet, drop this press instead of stacking HTTP calls.
             if (!robotIsConnected || IsDisposed || string.IsNullOrWhiteSpace(ip))
                 return;
-            if (Interlocked.CompareExchange(ref keySending, 1, 0) != 0)
+
+            // Capture the URL on the calling thread (the IP may come from the
+            // UI textbox), then queue the report. Nothing is dropped: a single
+            // worker sends reports one at a time in FIFO order.
+            keyReports.Enqueue(new KeyReport(EchoBaseUrl(ip), keyCode));
+            StartKeyWorker();
+        }
+
+        private void StartKeyWorker()
+        {
+            // Only one worker drains the queue at a time. If one is already
+            // running it will pick up the newly queued report itself.
+            if (Interlocked.CompareExchange(ref keyWorkerRunning, 1, 0) != 0)
                 return;
 
-            string baseUrl = EchoBaseUrl(ip);
-            string code = keyCode.ToString();
-
-            // Run the HTTP request off the UI thread so the pendant stays
-            // responsive even if the controller is slow to answer.
             Task.Run(() =>
             {
                 try
                 {
-                    MkWebClient.SimTpKey(baseUrl, code);
-                }
-                catch (Exception ex)
-                {
-                    // Ignore network errors in the UI; the connection timer
-                    // detects a real disconnect. Record them for crash analysis.
-                    DiagnosticLog.Warn(
-                        ex,
-                        "SIM_KEY request failed. BaseUrl=" + baseUrl + ", keyCode=" + code);
+                    KeyReport report;
+                    while (!IsDisposed && robotIsConnected && keyReports.TryDequeue(out report))
+                    {
+                        try
+                        {
+                            MkWebClient.SimTpKey(report.BaseUrl, report.Code.ToString());
+                        }
+                        catch (Exception ex)
+                        {
+                            // Network errors are detected by the connection
+                            // timer; record them for crash analysis only.
+                            DiagnosticLog.Warn(
+                                ex,
+                                "SIM_KEY request failed. BaseUrl=" + report.BaseUrl +
+                                ", keyCode=" + report.Code);
+                        }
+                    }
                 }
                 finally
                 {
-                    Interlocked.Exchange(ref keySending, 0);
+                    Interlocked.Exchange(ref keyWorkerRunning, 0);
+
+                    // A report may have been enqueued just as the queue emptied
+                    // or the connection state changed. Re-check and restart so
+                    // no queued press is left stranded.
+                    if (!IsDisposed && robotIsConnected && !keyReports.IsEmpty)
+                        StartKeyWorker();
                 }
             });
+        }
+
+        // Drop any pending reports when the connection is torn down so a stale
+        // press from the previous session is not delivered after reconnecting.
+        private void ClearKeyQueue()
+        {
+            KeyReport ignored;
+            while (keyReports.TryDequeue(out ignored))
+            {
+            }
         }
         #endregion
 
@@ -1064,31 +1109,27 @@ namespace FRTeachPendant
                     shouldStop = false;
                     isSending = true;
 
-                    sendThread = new Thread(SendBytes);
+                    // Read the IP on the UI thread; a worker thread must not
+                    // touch the TextBox directly.
+                    string targetIp = tb_robotIP.Text;
+                    sendThread = new Thread(() => SendBytes(targetIp));
                     sendThread.Start();
                 }
             }
         }
 
-        private void SendBytes()
+        private void SendBytes(string targetIp)
         {
-            while (isSending)
+            // Queue every byte in order. SendKeyCode now enqueues instead of
+            // dropping, and a single worker delivers them one at a time.
+            for (int i = 0; i < dataBytes.Length; i++)
             {
-                if (sendIndex < dataBytes.Length)
-                {
-                    SendKeyCode(tb_robotIP.Text, dataBytes[sendIndex]);
-                    sendIndex++;
-                }
-                else
-                {
-                    isSending = false;
-                }
-
-                if (shouldStop)
-                {
-                    isSending = false;
-                }
+                if (shouldStop || !isSending)
+                    break;
+                SendKeyCode(targetIp, dataBytes[i]);
+                sendIndex = i + 1;
             }
+            isSending = false;
         }
         #endregion
 
@@ -1145,6 +1186,13 @@ namespace FRTeachPendant
                     await wb_CGTP_Edge.EnsureCoreWebView2Async(env);
 
                     webView2Ready = true;
+
+                    // Keep the robot page at the zoom set by the application.
+                    // Disabling the zoom control stops the user from changing it
+                    // with the mouse wheel (Ctrl+wheel), keyboard shortcuts or
+                    // pinch gestures, while ZoomFactor set in code still applies.
+                    wb_CGTP_Edge.CoreWebView2.Settings.IsZoomControlEnabled = false;
+
                     wb_CGTP_Edge.CoreWebView2.ProcessFailed += (sender, args) =>
                     {
                         webView2Ready = false;
@@ -1882,8 +1930,9 @@ namespace FRTeachPendant
             ftpClient = null;
         
             robotIsConnected = false;
-            // Release any stuck key-send state so a fresh connection can send.
-            Interlocked.Exchange(ref keySending, 0);
+            // Discard queued key reports from the dropped session so they are
+            // not delivered after a later reconnect.
+            ClearKeyQueue();
             pnKeyboard.Enabled = false;
             SetFunctionKeysEnabled(false);
             this.AllowDrop = false;

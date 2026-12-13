@@ -22,11 +22,18 @@ namespace FRTeachPendant
         private readonly Button btAddDevice = new Button();
         private readonly Button btEditDevice = new Button();
         private readonly Button btDeleteDevice = new Button();
+        private readonly Button btRefreshStatus = new Button();
 
         private readonly ContextMenuStrip folderMenu = new ContextMenuStrip();
         private readonly ContextMenuStrip deviceMenu = new ContextMenuStrip();
         private readonly System.Windows.Forms.Timer scanTimer = new System.Windows.Forms.Timer();
         private readonly Dictionary<string, mainForm> openPendantForms = new Dictionary<string, mainForm>();
+
+        // A single slow FTP probe must not flip a healthy device to Offline.
+        // Require several consecutive failures before going Offline; any
+        // successful probe clears the counter immediately.
+        private const int OfflineFailureThreshold = 3;
+        private readonly Dictionary<string, int> consecutiveScanFailures = new Dictionary<string, int>();
 
         private DeviceLibraryData library;
         private string currentFolderId = DeviceStore.RootFolderId;
@@ -145,16 +152,20 @@ namespace FRTeachPendant
             btAddDevice.Text = "Add device";
             btEditDevice.Text = "Edit";
             btDeleteDevice.Text = "Delete";
+            btRefreshStatus.Text = "Refresh";
             PlaceButton(btAddDevice, toolbar, 0, 78);
             PlaceButton(btEditDevice, toolbar, 1, 78);
             PlaceButton(btDeleteDevice, toolbar, 2, 78);
+            PlaceButton(btRefreshStatus, toolbar, 3, 78);
 
             btAddDevice.Click += BtAddDevice_Click;
             btEditDevice.Click += BtEditDevice_Click;
             btDeleteDevice.Click += BtDeleteDevice_Click;
+            btRefreshStatus.Click += BtRefreshStatus_Click;
             StyleToolButton(btAddDevice);
             StyleToolButton(btEditDevice);
             StyleToolButton(btDeleteDevice);
+            StyleToolButton(btRefreshStatus);
 
             dgvDevices.Dock = DockStyle.Fill;
             dgvDevices.AllowUserToAddRows = false;
@@ -744,6 +755,15 @@ namespace FRTeachPendant
             DeleteSelectedDevice();
         }
 
+        private void BtRefreshStatus_Click(object sender, EventArgs e)
+        {
+            // Manual status refresh: re-run the same reachability scan used by
+            // the 30-second timer. StartScan() already de-duplicates overlapping
+            // requests, so a click during an active scan is queued, not stacked.
+            RefreshDeviceList();
+            StartScan();
+        }
+
         private void DeleteSelectedDevice()
         {
             DeviceEntry device = SelectedDevice;
@@ -782,6 +802,14 @@ namespace FRTeachPendant
                 return;
             }
 
+            // FANUC controllers allow only a limited number of simultaneous
+            // iPendant / CGTP sessions ($UI_CONFIG.$NUM_CONNECT, max five
+            // including the physical pendant). Opening another device on top of
+            // an existing pendant exceeds that limit and the controller shows
+            // "connection limit exceeded". Keep exactly one pendant window:
+            // close any open ones before showing the newly requested device.
+            CloseAllPendants();
+
             pendant = new mainForm(device);
             openPendantForms[device.Id] = pendant;
             pendant.FormClosed += (s, e) =>
@@ -792,8 +820,26 @@ namespace FRTeachPendant
             // Show as an independent top-level window. Using the device manager
             // as the owner makes Windows minimize/hide the pendant whenever the
             // manager is minimized. Closing the manager still closes every
-            // pendant explicitly in DeviceManagerForm_FormClosing.
+            // pendant explicitly via CloseAllPendants().
             pendant.Show();
+        }
+
+        private void CloseAllPendants()
+        {
+            foreach (mainForm form in openPendantForms.Values.ToArray())
+            {
+                try
+                {
+                    if (form != null && !form.IsDisposed)
+                        form.Close();
+                }
+                catch (Exception ex)
+                {
+                    // Keep close failures in the session log for crash analysis.
+                    DiagnosticLog.Warn(ex, "Failed to close pendant window");
+                }
+            }
+            openPendantForms.Clear();
         }
 
         #endregion
@@ -848,14 +894,17 @@ namespace FRTeachPendant
                             {
                                 if (IsDisposed)
                                     return;
-                                device.Reachability = status;
+
+                                DeviceReachability finalStatus = ResolveReachability(device, status);
+
+                                device.Reachability = finalStatus;
                                 device.LastChecked = DateTime.Now.ToString("HH:mm:ss");
                                 foreach (DataGridViewRow row in dgvDevices.Rows)
                                 {
                                     if (row.Tag != device)
                                         continue;
 
-                                    SetStatusCell(row.Cells[StatusColumnIndex], status);
+                                    SetStatusCell(row.Cells[StatusColumnIndex], finalStatus);
                                     break;
                                 }
                                 UpdateSummary();
@@ -891,6 +940,39 @@ namespace FRTeachPendant
             });
         }
 
+        // Apply hysteresis so one slow probe cannot flip a healthy device to
+        // Offline. Success clears the counter and restores Online immediately;
+        // only repeated consecutive failures mark the device Offline.
+        private DeviceReachability ResolveReachability(DeviceEntry device, DeviceReachability probed)
+        {
+            string key = device.Id;
+            if (probed == DeviceReachability.Online)
+            {
+                if (consecutiveScanFailures.ContainsKey(key))
+                    consecutiveScanFailures.Remove(key);
+                return DeviceReachability.Online;
+            }
+
+            int failures = 0;
+            if (consecutiveScanFailures.TryGetValue(key, out failures))
+                failures++;
+            else
+                failures = 1;
+
+            consecutiveScanFailures[key] = failures;
+            if (failures >= OfflineFailureThreshold)
+            {
+                DiagnosticLog.Warn(
+                    "Device marked Offline after " + failures +
+                    " consecutive failed probes: " + device.Name + " (" + device.Ip +
+                    ":" + device.FtpPort + ")");
+                return DeviceReachability.Offline;
+            }
+
+            // Keep the previous status until the threshold is reached.
+            return device.Reachability;
+        }
+
         private static async Task<DeviceReachability> CheckDeviceAsync(DeviceEntry device)
         {
             if (string.IsNullOrWhiteSpace(device.Ip))
@@ -913,14 +995,16 @@ namespace FRTeachPendant
             if (!pingOk)
                 return DeviceReachability.Offline;
 
-            // Only a recognized FANUC controller counts as Online. Bound the
-            // FTP probe so a slow controller cannot delay the status update.
+            // Only a recognized FANUC controller counts as Online. GetRobotVersion
+            // already applies its own connect/read timeout; keep the outer guard
+            // comfortably larger so the inner timeout fires first and a normal
+            // (even slightly slow) FTP greeting is not misread as Offline.
             string robotType = string.Empty;
             try
             {
                 Task<string> versionTask = Task.Run(
-                    () => RobotChecker.GetRobotVersion(device.Ip, device.FtpPort));
-                Task completed = await Task.WhenAny(versionTask, Task.Delay(2500));
+                    () => RobotChecker.GetRobotVersion(device.Ip, device.FtpPort, 3000));
+                Task completed = await Task.WhenAny(versionTask, Task.Delay(5000));
                 if (completed == versionTask)
                     robotType = await versionTask;
                 else
@@ -948,19 +1032,7 @@ namespace FRTeachPendant
                 scanCancellation.Cancel();
             scanTimer.Stop();
 
-            foreach (mainForm form in openPendantForms.Values.ToArray())
-            {
-                try
-                {
-                    form.Close();
-                }
-                catch (Exception ex)
-                {
-                    // Ignore closing errors during application shutdown, but
-                    // keep them in the session log for crash analysis.
-                    DiagnosticLog.Warn(ex, "Failed to close pendant window during shutdown");
-                }
-            }
+            CloseAllPendants();
         }
 
         #endregion
