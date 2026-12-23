@@ -1000,22 +1000,22 @@ namespace FRTeachPendant
                 return;
             }
 
-            // FANUC controllers accept at most 2 IE frames / ECHO browser
-            // sessions at once. Opening a third pendant to the same controller
-            // makes the controller reject the page with "exceeded 2 IE frames".
-            // Independent IE/WebView2 instances per pendant still need this
-            // controller-side guard.
-            const int MaxPendantsPerController = 2;
-            int sameController = openPendantForms.Count(f =>
-                f != null && !f.IsDisposed &&
-                string.Equals(f.LaunchIp, device.Ip, StringComparison.OrdinalIgnoreCase) &&
-                f.LaunchEchoPort == device.EchoPort);
-            if (sameController >= MaxPendantsPerController)
+            // FANUC controllers accept at most 2 concurrent IE frame / ECHO
+            // browser sessions from one PC. The limit is global to the shared
+            // iexplore.exe -Embedding broker, NOT per IP+EchoPort: opening a
+            // third IE pendant even on a different ECHO port makes the
+            // controller reject it with "exceeded 2 IE frames". WebView2-based
+            // R-50iA pendants do not use an IE frame and are not counted.
+            const int MaxIePendantWindows = 2;
+            int iePendantCount = openPendantForms.Count(f =>
+                f != null && !f.IsDisposed && f.UsesIeBrowser);
+            if (iePendantCount >= MaxIePendantWindows)
             {
-                DiagnosticLog.Warn("Controller IE frame limit reached for " + device.Ip + ":" + device.EchoPort);
+                DiagnosticLog.Warn("Controller IE frame limit reached (" + iePendantCount +
+                    " active IE pendants); blocked " + device.Name + " " + device.Ip + ":" + device.EchoPort);
                 MessageBox.Show(
-                    "该控制器最多允许同时连接 2 个 IE 示教器窗口。\n请先关闭该设备的一个示教器窗口，再打开新的窗口。",
-                    "IE 框架连接数已达上限", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "A maximum of 2 IE teach pendant windows can be connected at the same time.\nPlease close one of the open IE teach pendant windows before opening a new one.",
+                    "IE Frame Connection Limit Reached", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 

@@ -56,6 +56,16 @@ namespace FRTeachPendant
             get { return launchDevice != null ? launchDevice.EchoPort : 80; }
         }
 
+        /// <summary>
+        /// True while this pendant uses an embedded IE frame (R-30iA/R-30iB/
+        /// R-30iB Plus). FANUC controllers accept at most 2 IE frame sessions
+        /// per PC, regardless of controller IP or ECHO port. R-50iA uses
+        /// WebView2 instead and does not consume an IE frame slot.
+        /// Defaults to true until the controller model is known so a launch
+        /// in progress is counted conservatively.
+        /// </summary>
+        public bool UsesIeBrowser { get; private set; } = true;
+
         public mainForm() : this(null)
         {
         }
@@ -372,6 +382,7 @@ namespace FRTeachPendant
                             {
                                 if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
                                 {
+                                    UsesIeBrowser = true;
                                     desiredWebView2Zoom = 1.0;
                                     wb_CGTP_Edge.Visible = false;
                                     if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
@@ -389,6 +400,7 @@ namespace FRTeachPendant
                                 }
                                 else if (robotType == "R-50iA")
                                 {
+                                    UsesIeBrowser = false;
                                     ieBrowser.Close();
 
                                     if (edgeReady)
