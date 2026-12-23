@@ -46,9 +46,10 @@
             this.wb_Helper.AllowExternalDrop = true;
             this.wb_Helper.CreationProperties = null;
             this.wb_Helper.DefaultBackgroundColor = System.Drawing.Color.White;
-            this.wb_Helper.Location = new System.Drawing.Point(2, 0);
+            this.wb_Helper.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.wb_Helper.Location = new System.Drawing.Point(0, 0);
             this.wb_Helper.Name = "wb_Helper";
-            this.wb_Helper.Size = new System.Drawing.Size(875, 641);
+            this.wb_Helper.Size = new System.Drawing.Size(882, 653);
             this.wb_Helper.TabIndex = 1;
             this.wb_Helper.ZoomFactor = 1D;
             // 
@@ -59,6 +60,7 @@
             this.ClientSize = new System.Drawing.Size(882, 653);
             this.Controls.Add(this.wb_Helper);
             this.Controls.Add(this.lb_text2);
+            this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
             this.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.MaximizeBox = false;
             this.MinimizeBox = false;

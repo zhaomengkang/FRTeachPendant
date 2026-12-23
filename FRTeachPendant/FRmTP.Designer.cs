@@ -30,7 +30,6 @@ namespace FRTeachPendant
         {
             this.components = new System.ComponentModel.Container();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(mainForm));
-            this.wb_CGTP_IE = new System.Windows.Forms.WebBrowser();
             this.tb_robotIP = new System.Windows.Forms.TextBox();
             this.bt_topMost = new System.Windows.Forms.Button();
             this.bt_tbKeyShow = new System.Windows.Forms.Button();
@@ -111,19 +110,6 @@ namespace FRTeachPendant
             this.gb_FTPUtilities.SuspendLayout();
             this.pn_RobotCfg.SuspendLayout();
             this.SuspendLayout();
-            // 
-            // wb_CGTP_IE
-            // 
-            this.wb_CGTP_IE.AllowWebBrowserDrop = false;
-            this.wb_CGTP_IE.IsWebBrowserContextMenuEnabled = false;
-            this.wb_CGTP_IE.Location = new System.Drawing.Point(3, 3);
-            this.wb_CGTP_IE.Margin = new System.Windows.Forms.Padding(2);
-            this.wb_CGTP_IE.MinimumSize = new System.Drawing.Size(11, 13);
-            this.wb_CGTP_IE.Name = "wb_CGTP_IE";
-            this.wb_CGTP_IE.ScrollBarsEnabled = false;
-            this.wb_CGTP_IE.Size = new System.Drawing.Size(640, 480);
-            this.wb_CGTP_IE.TabIndex = 0;
-            this.wb_CGTP_IE.WebBrowserShortcutsEnabled = false;
             // 
             // tb_robotIP
             // 
@@ -257,7 +243,7 @@ namespace FRTeachPendant
             // 
             // bt_UploadArea
             // 
-            this.bt_UploadArea.AllowDrop = true;
+            this.bt_UploadArea.AllowDrop = false;
             this.bt_UploadArea.BackColor = System.Drawing.SystemColors.ActiveCaption;
             this.bt_UploadArea.Font = new System.Drawing.Font("宋体", 6.6F);
             this.bt_UploadArea.Location = new System.Drawing.Point(3, 86);
@@ -312,9 +298,9 @@ namespace FRTeachPendant
             // 
             // pnCGTP
             // 
+            this.pnCGTP.BackColor = System.Drawing.Color.White;
             this.pnCGTP.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             this.pnCGTP.Controls.Add(this.wb_CGTP_Edge);
-            this.pnCGTP.Controls.Add(this.wb_CGTP_IE);
             this.pnCGTP.Location = new System.Drawing.Point(12, 21);
             this.pnCGTP.Margin = new System.Windows.Forms.Padding(2);
             this.pnCGTP.Name = "pnCGTP";
@@ -323,7 +309,7 @@ namespace FRTeachPendant
             // 
             // wb_CGTP_Edge
             // 
-            this.wb_CGTP_Edge.AllowExternalDrop = true;
+            this.wb_CGTP_Edge.AllowExternalDrop = false;
             this.wb_CGTP_Edge.CreationProperties = null;
             this.wb_CGTP_Edge.DefaultBackgroundColor = System.Drawing.Color.White;
             this.wb_CGTP_Edge.Location = new System.Drawing.Point(3, 3);
@@ -331,6 +317,7 @@ namespace FRTeachPendant
             this.wb_CGTP_Edge.Name = "wb_CGTP_Edge";
             this.wb_CGTP_Edge.Size = new System.Drawing.Size(640, 480);
             this.wb_CGTP_Edge.TabIndex = 1;
+            this.wb_CGTP_Edge.Visible = false;
             this.wb_CGTP_Edge.ZoomFactor = 1D;
             // 
             // pnKeyboard
@@ -1074,7 +1061,6 @@ namespace FRTeachPendant
 
         #endregion
 
-        private System.Windows.Forms.WebBrowser wb_CGTP_IE;
         private System.Windows.Forms.TextBox tb_robotIP;
         private System.Windows.Forms.Button bt_topMost;
         private System.Windows.Forms.Button bt_tbKeyShow;

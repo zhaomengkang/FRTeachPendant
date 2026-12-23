@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using System.Collections.Generic;
@@ -55,7 +56,14 @@ namespace FRTeachPendant
 
     public static class MkWebClient
     {
-        private static readonly HttpClient _httpClient = new HttpClient();
+        // Every controller request must finish quickly. The .NET default
+        // 100-second timeout could freeze a background worker (and the UI when
+        // awaited) if a controller stops answering mid-request.
+        private const int RequestTimeoutMs = 5000;
+        private static readonly HttpClient _httpClient = new HttpClient
+        {
+            Timeout = TimeSpan.FromMilliseconds(RequestTimeoutMs)
+        };
 
         /// <summary>
         /// Build a scheme://host[:port] base URL for the ECHO / MkServer HTTP service.
@@ -143,20 +151,24 @@ namespace FRTeachPendant
 
             try
             {
-                var response = _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
-                if (response.IsSuccessStatusCode)
-                    return 0;
+                using (var cts = new CancellationTokenSource(RequestTimeoutMs))
+                {
+                    var response = _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token)
+                        .GetAwaiter().GetResult();
+                    if (response.IsSuccessStatusCode)
+                        return 0;
 
-                if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-                    return 1;
+                    if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                        return 1;
 
-                if (response.StatusCode == System.Net.HttpStatusCode.PaymentRequired)
-                    return 2;
+                    if (response.StatusCode == System.Net.HttpStatusCode.PaymentRequired)
+                        return 2;
 
-                if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
-                    return 3;
+                    if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+                        return 3;
 
-                return -1;
+                    return -1;
+                }
             }
             catch (HttpRequestException)
             {
@@ -238,20 +250,28 @@ namespace FRTeachPendant
         {
             try
             {
-                var response = _httpClient.GetAsync(url).GetAwaiter().GetResult();
-                if (!response.IsSuccessStatusCode)
+                using (var cts = new CancellationTokenSource(RequestTimeoutMs))
                 {
-                    return string.Empty;
-                }
+                    var response = _httpClient.GetAsync(url, HttpCompletionOption.ResponseContentRead, cts.Token)
+                        .GetAwaiter().GetResult();
+                    if (!response.IsSuccessStatusCode)
+                        return string.Empty;
 
-                return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                    return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                }
             }
-            catch (HttpRequestException)
+            catch (OperationCanceledException)
             {
+                DiagnosticLog.Warn("HTTP request timed out after " + RequestTimeoutMs + " ms: " + url);
+                return string.Empty;
+            }
+            catch (HttpRequestException ex)
+            {
+                DiagnosticLog.Warn("HTTP request failed: " + url + " - " + ex.Message);
                 return string.Empty;
             }
             catch
-            {    
+            {
                 return string.Empty;
             }
         }

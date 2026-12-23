@@ -35,7 +35,7 @@ namespace FRTeachPendant
         private const int FolderImageOpen = 1;
         private const int FolderImageRoot = 2;
         private readonly System.Windows.Forms.Timer scanTimer = new System.Windows.Forms.Timer();
-        private readonly Dictionary<string, mainForm> openPendantForms = new Dictionary<string, mainForm>();
+        private readonly List<mainForm> openPendantForms = new List<mainForm>();
 
         // A single slow FTP probe must not flip a healthy device to Offline.
         // Require several consecutive failures before going Offline; any
@@ -984,28 +984,46 @@ namespace FRTeachPendant
 
         private void OpenPendantFor(DeviceEntry device)
         {
-            mainForm pendant;
-            if (openPendantForms.TryGetValue(device.Id, out pendant) && pendant != null && !pendant.IsDisposed)
+            // Each pendant is an independent instance with its own HTTP, FTP,
+            // browser and key-queue state. Multiple windows may stay open at
+            // the same time; only a duplicate launch for the SAME device is
+            // activated instead of opening a second session to that controller.
+            mainForm existing = openPendantForms.FirstOrDefault(
+                f => f != null && !f.IsDisposed &&
+                     string.Equals(f.LaunchDeviceId, device.Id, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
             {
-                pendant.BringToFront();
+                if (existing.WindowState == FormWindowState.Minimized)
+                    existing.WindowState = FormWindowState.Normal;
+                existing.BringToFront();
+                existing.Activate();
                 return;
             }
 
-            // FANUC controllers allow only a limited number of simultaneous
-            // iPendant / CGTP sessions ($UI_CONFIG.$NUM_CONNECT, max five
-            // including the physical pendant). Opening another device on top of
-            // an existing pendant exceeds that limit and the controller shows
-            // "connection limit exceeded". Keep exactly one pendant window:
-            // close any open ones before showing the newly requested device.
-            CloseAllPendants();
-
-            pendant = new mainForm(device);
-            openPendantForms[device.Id] = pendant;
-            pendant.FormClosed += (s, e) =>
+            // FANUC controllers accept at most 2 IE frames / ECHO browser
+            // sessions at once. Opening a third pendant to the same controller
+            // makes the controller reject the page with "exceeded 2 IE frames".
+            // Independent IE/WebView2 instances per pendant still need this
+            // controller-side guard.
+            const int MaxPendantsPerController = 2;
+            int sameController = openPendantForms.Count(f =>
+                f != null && !f.IsDisposed &&
+                string.Equals(f.LaunchIp, device.Ip, StringComparison.OrdinalIgnoreCase) &&
+                f.LaunchEchoPort == device.EchoPort);
+            if (sameController >= MaxPendantsPerController)
             {
-                if (openPendantForms.ContainsKey(device.Id))
-                    openPendantForms.Remove(device.Id);
-            };
+                DiagnosticLog.Warn("Controller IE frame limit reached for " + device.Ip + ":" + device.EchoPort);
+                MessageBox.Show(
+                    "该控制器最多允许同时连接 2 个 IE 示教器窗口。\n请先关闭该设备的一个示教器窗口，再打开新的窗口。",
+                    "IE 框架连接数已达上限", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            mainForm pendant = new mainForm(device);
+            openPendantForms.Add(pendant);
+            pendant.FormClosed += (s, e) => openPendantForms.Remove(pendant);
+            DiagnosticLog.Info("Opened independent pendant instance: " + pendant.Text);
+
             // Show as an independent top-level window. Using the device manager
             // as the owner makes Windows minimize/hide the pendant whenever the
             // manager is minimized. Closing the manager still closes every
@@ -1015,7 +1033,7 @@ namespace FRTeachPendant
 
         private void CloseAllPendants()
         {
-            foreach (mainForm form in openPendantForms.Values.ToArray())
+            foreach (mainForm form in openPendantForms.ToArray())
             {
                 try
                 {
@@ -1079,25 +1097,32 @@ namespace FRTeachPendant
                             DeviceReachability status = await CheckDeviceAsync(device);
                             if (!IsHandleCreated || IsDisposed || token.IsCancellationRequested)
                                 return;
-                            BeginInvoke(new Action(() =>
+                            try
                             {
-                                if (IsDisposed)
-                                    return;
-
-                                DeviceReachability finalStatus = ResolveReachability(device, status);
-
-                                device.Reachability = finalStatus;
-                                device.LastChecked = DateTime.Now.ToString("HH:mm:ss");
-                                foreach (DataGridViewRow row in dgvDevices.Rows)
+                                BeginInvoke(new Action(() =>
                                 {
-                                    if (row.Tag != device)
-                                        continue;
+                                    if (IsDisposed)
+                                        return;
 
-                                    SetStatusCell(row.Cells[StatusColumnIndex], finalStatus);
-                                    break;
-                                }
-                                UpdateSummary();
-                            }));
+                                    DeviceReachability finalStatus = ResolveReachability(device, status);
+
+                                    device.Reachability = finalStatus;
+                                    device.LastChecked = DateTime.Now.ToString("HH:mm:ss");
+                                    foreach (DataGridViewRow row in dgvDevices.Rows)
+                                    {
+                                        if (row.Tag != device)
+                                            continue;
+
+                                        SetStatusCell(row.Cells[StatusColumnIndex], finalStatus);
+                                        break;
+                                    }
+                                    UpdateSummary();
+                                }));
+                            }
+                            catch (Exception ex)
+                            {
+                                DiagnosticLog.Warn(ex, "Failed to marshal scan result for " + device.Name);
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -1116,16 +1141,25 @@ namespace FRTeachPendant
                 await Task.WhenAll(tasks.ToArray());
             }).ContinueWith(t =>
             {
+                if (t.IsFaulted)
+                    DiagnosticLog.Warn(t.Exception, "Device scan task failed");
                 if (!IsHandleCreated || IsDisposed)
                     return;
-                BeginInvoke(new Action(() =>
+                try
                 {
-                    if (IsDisposed)
-                        return;
-                    scanning = false;
-                    if (scanPending && !token.IsCancellationRequested)
-                        StartScan();
-                }));
+                    BeginInvoke(new Action(() =>
+                    {
+                        if (IsDisposed)
+                            return;
+                        scanning = false;
+                        if (scanPending && !token.IsCancellationRequested)
+                            StartScan();
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Warn(ex, "Failed to finalize device scan");
+                }
             });
         }
 

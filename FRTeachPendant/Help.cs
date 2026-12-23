@@ -1,7 +1,6 @@
-﻿using Microsoft.Web.WebView2.Core;
-using System;
-using System.Drawing;
+﻿using System;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace FRTeachPendant
@@ -11,53 +10,40 @@ namespace FRTeachPendant
         public Help()
         {
             InitializeComponent();
-            this.Load += Help_Load;
-        }
-        private async void InitWebView2()
-        {
-            try
-            {
-                string userDataFolder = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "MyWinFormsApp",
-                    "WebView2");
-
-                Directory.CreateDirectory(userDataFolder);
-
-                var env = await CoreWebView2Environment.CreateAsync(
-                    browserExecutableFolder: null,
-                    userDataFolder: userDataFolder,
-                    options: null);
-
-                await wb_Helper.EnsureCoreWebView2Async(env);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.ToString(), "WebView2 Init failed");
-            }
+            Load += Help_Load;
         }
 
         private async void Help_Load(object sender, EventArgs e)
         {
-            InitWebView2();
             try
             {
-            
-                string htmlPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "res", "Helper", "help.html");
+                string htmlPath = Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory, "res", "Helper", "help.html");
 
                 if (!File.Exists(htmlPath))
                 {
-                    
+                    DiagnosticLog.Warn("Help page not found: " + htmlPath);
                     return;
                 }
 
-                await wb_Helper.EnsureCoreWebView2Async(null);
-                wb_Helper.CoreWebView2.Navigate(new Uri(htmlPath).AbsoluteUri);
+                // Initialize exactly once. Calling EnsureCoreWebView2Async twice
+                // with different userDataFolders (as the old code did) could
+                // deadlock or crash the Help window.
+                Task initTask = wb_Helper.EnsureCoreWebView2Async(null);
+                if (await Task.WhenAny(initTask, Task.Delay(15000)) != initTask)
+                {
+                    DiagnosticLog.Error("Help WebView2 initialization timed out");
+                    return;
+                }
+                await initTask;
+
+                wb_Helper.CoreWebView2.Settings.IsZoomControlEnabled = false;
                 wb_Helper.ZoomFactor = 0.7;
+                wb_Helper.CoreWebView2.Navigate(new Uri(htmlPath).AbsoluteUri);
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                DiagnosticLog.Error(ex, "Help WebView2 initialization failed");
             }
         }
     }

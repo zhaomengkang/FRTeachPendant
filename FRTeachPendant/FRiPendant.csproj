@@ -128,6 +128,10 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="DiagnosticLog.cs" />
+    <Compile Include="IeBrowserHost.cs" />
+    <Compile Include="HangMonitor.cs" />
+    <Compile Include="WheelInputGuard.cs" />
+    <Compile Include="IeActiveXSettings.cs" />
     <Compile Include="RobotChecker.cs" />
     <Compile Include="InputDialog.cs">
       <SubType>Form</SubType>

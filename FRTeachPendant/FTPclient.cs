@@ -8,13 +8,17 @@ namespace FTPClient
 {
     public class FtpClient : IDisposable
     {
+        private const int ConnectTimeoutMs = 5000;
+        private const int IoTimeoutMs = 5000;
+
         private readonly string _hostname;
         private readonly int _port;
         private readonly string _username;
         private readonly string _password;
 
+        private readonly object _disconnectLock = new object();
         private string _serverPath;
-        private bool _isConnected;
+        private volatile bool _isConnected;
 
         private TcpClient _controlClient;
         private NetworkStream _controlStream;
@@ -63,8 +67,20 @@ namespace FTPClient
             try
             {
                 _controlClient = new TcpClient();
-                _controlClient.Connect(_hostname, _port);
+                IAsyncResult ar = _controlClient.BeginConnect(_hostname, _port, null, null);
+                if (!ar.AsyncWaitHandle.WaitOne(ConnectTimeoutMs))
+                {
+                    try { _controlClient.EndConnect(ar); } catch { }
+                    throw new TimeoutException("FTP connect timed out after " + ConnectTimeoutMs + " ms.");
+                }
+                try { _controlClient.EndConnect(ar); }
+                catch { throw; }
+
+                _controlClient.ReceiveTimeout = IoTimeoutMs;
+                _controlClient.SendTimeout = IoTimeoutMs;
                 _controlStream = _controlClient.GetStream();
+                _controlStream.ReadTimeout = IoTimeoutMs;
+                _controlStream.WriteTimeout = IoTimeoutMs;
 
                 _reader = new StreamReader(_controlStream, Encoding.ASCII, false, 1024, true);
                 _writer = new StreamWriter(_controlStream, Encoding.ASCII, 1024, true);
@@ -97,32 +113,53 @@ namespace FTPClient
 
         public void Disconnect()
         {
-            try
+            // Closing the pendant must never wait for a QUIT reply from a
+            // broken controller. Send QUIT best-effort and close immediately.
+            lock (_disconnectLock)
             {
-                if (_writer != null && _controlClient != null && _controlClient.Connected)
+                try
                 {
+                    if (_writer != null && _controlClient != null && _controlClient.Connected)
+                    {
+                        try
+                        {
+                            _writer.WriteLine("QUIT");
+                            _writer.Flush();
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+                finally
+                {
+                    TryDispose(_reader);
+                    TryDispose(_writer);
+                    TryDispose(_controlStream);
                     try
                     {
-                        SendCommand("QUIT");
+                        if (_controlClient != null)
+                            _controlClient.Close();
                     }
                     catch
                     {
                     }
+
+                    _reader = null;
+                    _writer = null;
+                    _controlStream = null;
+                    _controlClient = null;
+                    _isConnected = false;
                 }
             }
-            finally
-            {
-                if (_reader != null) _reader.Dispose();
-                if (_writer != null) _writer.Dispose();
-                if (_controlStream != null) _controlStream.Dispose();
-                if (_controlClient != null) _controlClient.Close();
+        }
 
-                _reader = null;
-                _writer = null;
-                _controlStream = null;
-                _controlClient = null;
-                _isConnected = false;
-            }
+        private static void TryDispose(IDisposable disposable)
+        {
+            if (disposable == null)
+                return;
+            try { disposable.Dispose(); }
+            catch { }
         }
 
         public void Dispose()
@@ -158,6 +195,8 @@ namespace FTPClient
                 using (NetworkStream dataStream = dataClient.GetStream())
                 using (StreamReader dataReader = new StreamReader(dataStream, Encoding.ASCII))
                 {
+                    dataStream.ReadTimeout = IoTimeoutMs;
+                    dataStream.WriteTimeout = IoTimeoutMs;
                     string line;
                     while ((line = dataReader.ReadLine()) != null)
                     {
@@ -175,7 +214,7 @@ namespace FTPClient
             }
             finally
             {
-                dataClient.Close();
+                try { dataClient.Close(); } catch { }
             }
         }
 
@@ -213,6 +252,8 @@ namespace FTPClient
                 using (FileStream sourceStream = new FileStream(localPath, FileMode.Open, FileAccess.Read))
                 using (NetworkStream dataStream = dataClient.GetStream())
                 {
+                    dataStream.ReadTimeout = IoTimeoutMs;
+                    dataStream.WriteTimeout = IoTimeoutMs;
                     sourceStream.CopyTo(dataStream);
                 }
 
@@ -221,7 +262,7 @@ namespace FTPClient
             }
             finally
             {
-                dataClient.Close();
+                try { dataClient.Close(); } catch { }
             }
         }
 
@@ -242,6 +283,8 @@ namespace FTPClient
 
                 using (NetworkStream dataStream = dataClient.GetStream())
                 {
+                    dataStream.ReadTimeout = IoTimeoutMs;
+                    dataStream.WriteTimeout = IoTimeoutMs;
                     dataStream.Write(byteArray, 0, byteArray.Length);
                     dataStream.Flush();
                 }
@@ -251,7 +294,7 @@ namespace FTPClient
             }
             finally
             {
-                dataClient.Close();
+                try { dataClient.Close(); } catch { }
             }
         }
 
@@ -276,6 +319,8 @@ namespace FTPClient
                 using (NetworkStream dataStream = dataClient.GetStream())
                 using (FileStream fileStream = new FileStream(localPath, FileMode.Create, FileAccess.Write))
                 {
+                    dataStream.ReadTimeout = IoTimeoutMs;
+                    dataStream.WriteTimeout = IoTimeoutMs;
                     dataStream.CopyTo(fileStream);
                 }
 
@@ -284,7 +329,7 @@ namespace FTPClient
             }
             finally
             {
-                dataClient.Close();
+                try { dataClient.Close(); } catch { }
             }
         }
 
@@ -367,8 +412,25 @@ namespace FTPClient
 
             PassiveEndpoint endpoint = ParsePassiveEndpoint(response.MessageText);
             TcpClient client = new TcpClient();
-            client.Connect(endpoint.Host, endpoint.Port);
-            return client;
+            try
+            {
+                IAsyncResult ar = client.BeginConnect(endpoint.Host, endpoint.Port, null, null);
+                if (!ar.AsyncWaitHandle.WaitOne(ConnectTimeoutMs))
+                {
+                    try { client.EndConnect(ar); } catch { }
+                    throw new TimeoutException("FTP PASV data connect timed out after " + ConnectTimeoutMs + " ms.");
+                }
+                try { client.EndConnect(ar); }
+                catch { throw; }
+                client.ReceiveTimeout = IoTimeoutMs;
+                client.SendTimeout = IoTimeoutMs;
+                return client;
+            }
+            catch
+            {
+                try { client.Close(); } catch { }
+                throw;
+            }
         }
 
         private FtpResponse SendCommand(string command)

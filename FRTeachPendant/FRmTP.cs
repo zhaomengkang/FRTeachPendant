@@ -25,10 +25,35 @@ namespace FRTeachPendant
         private int echoPort = 80;
         private int ftpPort = 21;
 
+        // Injected into every WebView2 document so ECHO pages cannot zoom or
+        // scroll via mouse wheel / Ctrl+wheel before the browser handles it.
+        private const string WheelSuppressScript =
+            "(function(){function b(e){e.preventDefault();e.stopImmediatePropagation();}" +
+            "window.addEventListener('wheel',b,{passive:false,capture:true});" +
+            "document.addEventListener('wheel',b,{passive:false,capture:true});" +
+            "window.addEventListener('mousewheel',b,{passive:false,capture:true});" +
+            "document.addEventListener('mousewheel',b,{passive:false,capture:true});" +
+            "window.addEventListener('DOMMouseScroll',b,{passive:false,capture:true});})();";
+
         private string EchoBaseUrl(string ip = null)
         {
             string host = string.IsNullOrEmpty(ip) ? tb_robotIP.Text : ip;
             return MkWebClient.BuildBaseUrl(host, echoPort);
+        }
+
+        public string LaunchDeviceId
+        {
+            get { return launchDevice != null ? launchDevice.Id : null; }
+        }
+
+        public string LaunchIp
+        {
+            get { return launchDevice != null ? launchDevice.Ip : null; }
+        }
+
+        public int LaunchEchoPort
+        {
+            get { return launchDevice != null ? launchDevice.EchoPort : 80; }
         }
 
         public mainForm() : this(null)
@@ -38,6 +63,21 @@ namespace FRTeachPendant
         public mainForm(DeviceEntry device)
         {
             InitializeComponent();
+
+            // Each pendant gets a dedicated WebView2 userDataFolder so its
+            // msedgewebview2.exe browser process, IE session and connection
+            // pool are fully isolated from every other pendant window.
+            webView2UserDataFolder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "FRTeachPendant", "WebView2_Instances",
+                "Instance_" + Guid.NewGuid().ToString("N"));
+
+            pnCGTP.Resize += (s, e) => ieBrowser.ResizeToHost();
+            pnCGTP.VisibleChanged += (s, e) => ieBrowser.SyncVisibility();
+            // FANUC ECHO pages have a fixed layout. Suppress wheel input over
+            // the browser viewport through the control-level WheelInputGuard
+            // (installed in Program.Main), plus WebView2 settings/scripts.
+            WheelInputGuard.Register(pnCGTP);
 
             PrepareFunctionKeyRow();
             LayoutFunctionKeys(0);
@@ -119,6 +159,13 @@ namespace FRTeachPendant
         // code awaits this task before navigating the R-50iA ECHO page.
         private Task<bool> webView2InitTask;
         private bool webView2Ready;
+        private double desiredWebView2Zoom = 1.0;
+        private readonly string webView2UserDataFolder;
+
+        // Each pendant has its own out-of-process IE frame. Sharing the
+        // in-process WebBrowser ActiveX across pendants makes FANUC controllers
+        // see stale/merged IE frames and reject ECHO display.
+        private readonly IeBrowserHost ieBrowser = new IeBrowserHost();
 
         // Pendant instances launched from the device manager have no manual
         // connect/disconnect controls, so an unconnected instance closes itself.
@@ -141,49 +188,95 @@ namespace FRTeachPendant
 
         #endregion
 
-        #region Connect and disconnect
-        private void bt_ConnectRobot_Click(object sender, EventArgs e)
+        #region FTP lifetime helpers
+
+        // Each pendant instance owns its own FTP connection. Disconnecting is
+        // fire-and-forget with bounded socket timeouts so closing a window or
+        // losing the controller can never block the UI thread.
+        private FTPClient.FtpClient TakeFtpClient()
         {
-            #region Ping
-            bool PingOk = false;
-            using (Ping ping = new Ping())
-            {
-                try
-                {
-                    PingReply reply = ping.Send(tb_robotIP.Text, 100);
-                    PingOk = reply.Status == IPStatus.Success;
-                }
-                catch (Exception ex)
-                {
-                    InitAll();
-                    MessageBox.Show($"ERROR: iP Address invalid.\n Response: {ex.Message}");
-                    return;
-                }
-            }
-            if (PingOk == false)
-            {
-                InitAll();
-                MessageBox.Show($"ERROR: Ping failed");
+            return Interlocked.Exchange(ref ftpClient, null);
+        }
+
+        private void StoreFtpClient(FTPClient.FtpClient client)
+        {
+            FTPClient.FtpClient previous = Interlocked.Exchange(ref ftpClient, client);
+            if (previous != null && !ReferenceEquals(previous, client))
+                CloseFtpClient(previous);
+        }
+
+        private static void CloseFtpClient(FTPClient.FtpClient client)
+        {
+            if (client == null)
                 return;
-            }
-            #endregion
-
-            // Connect to the robot controller
-            if (bt_ConnectRobot.Text == "Connect")
+            try
             {
-                bt_ConnectRobot.Text = "Connecting";
+                Task.Run(() =>
+                {
+                    try { client.Disconnect(); }
+                    catch (Exception ex)
+                    {
+                        DiagnosticLog.Warn(ex, "FTP disconnect failed");
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn(ex, "Failed to schedule FTP disconnect");
+            }
+        }
 
-                string robotIp = tb_robotIP.Text;
-                string adminName = tb_name.Text;
-                string adminPass = tb_password.Text;
+        #endregion
 
-                Task.Run(async () =>
+        #region Connect and disconnect
+        private async void bt_ConnectRobot_Click(object sender, EventArgs e)
+        {
+            if (IsDisposed || !IsHandleCreated || isAutoClosing)
+                return;
+
+            string robotIp = tb_robotIP.Text;
+            string adminName = tb_name.Text;
+            string adminPass = tb_password.Text;
+
+            DiagnosticLog.BeginOperation("Connect pendant to " + robotIp);
+            try
+            {
+                #region Ping
+                bool pingOk = false;
+                using (Ping ping = new Ping())
                 {
                     try
                     {
-                        // Check robot type
-                        robotType = RobotChecker.GetRobotVersion(robotIp, ftpPort);
-                        if (robotType == "Unknown")
+                        PingReply reply = await ping.SendPingAsync(robotIp, 500);
+                        pingOk = reply != null && reply.Status == IPStatus.Success;
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticLog.Warn(ex, "Ping failed for " + robotIp);
+                        UpdateUI(InitAll);
+                        MessageBox.Show($"ERROR: iP Address invalid.\n Response: {ex.Message}");
+                        return;
+                    }
+                }
+                if (!pingOk)
+                {
+                    UpdateUI(InitAll);
+                    MessageBox.Show("ERROR: Ping failed");
+                    return;
+                }
+                #endregion
+
+                // Connect to the robot controller
+                if (bt_ConnectRobot.Text == "Connect")
+                {
+                    bt_ConnectRobot.Text = "Connecting";
+
+                    try
+                    {
+                        string detectedType = await Task.Run(
+                            () => RobotChecker.GetRobotVersion(robotIp, ftpPort));
+
+                        if (string.Equals(detectedType, "Unknown", StringComparison.OrdinalIgnoreCase))
                         {
                             UpdateUI(() =>
                             {
@@ -194,46 +287,42 @@ namespace FRTeachPendant
                             });
                             return;
                         }
+                        robotType = detectedType;
 
-                        // Load Karel program to robot controller
-                        bool pcLoaded = false;
-                        if (robotType == "R-30iA")
+                        // Load Karel program to the controller (background only).
+                        int controllerType = ControllerType(detectedType);
+                        if (controllerType == 0)
                         {
-                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 1, adminName, adminPass, this, echoPort, ftpPort);
-                        }
-                        if (robotType == "R-30iB")
-                        {
-                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 2, adminName, adminPass, this, echoPort, ftpPort);
-                        }
-                        if (robotType == "R-30iB Plus")
-                        {
-                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 3, adminName, adminPass, this, echoPort, ftpPort);
-                        }
-                        if (robotType == "R-50iA")
-                        {
-                            pcLoaded = FRLoadUserPC.LoadMKWebServer(robotIp, 4, adminName, adminPass, this, echoPort, ftpPort);
+                            UpdateUI(() =>
+                            {
+                                InitAll();
+                                MessageBox.Show("Not the FANUC R-30iA,R-30iB,R-30iB Plus,R-50iA  Controller.\n");
+                            });
+                            return;
                         }
 
-                        // Check if Karel program is loaded successfully
+                        bool pcLoaded = await Task.Run(
+                            () => FRLoadUserPC.LoadMKWebServer(
+                                robotIp, controllerType, adminName, adminPass, this, echoPort, ftpPort));
+
                         if (!pcLoaded)
                         {
                             UpdateUI(() =>
                             {
                                 InitAll();
-                                MessageBox.Show($"Karel Program Load Error\n");
+                                MessageBox.Show("Karel Program Load Error\n");
                             });
                             return;
                         }
 
-                        // Check HTTP authorization using CheckAuthStatus
-                        int authStatus = MkWebClient.CheckAuthStatus(EchoBaseUrl(robotIp));
+                        int authStatus = await Task.Run(
+                            () => MkWebClient.CheckAuthStatus(EchoBaseUrl(robotIp)));
                         if (authStatus != 0)
                         {
                             UpdateUI(() =>
                             {
                                 InitAll();
-                                // Disable TopMost when showing the message box
-                                if (this.TopMost) bt_topMost_Click(sender, e); 
+                                if (TopMost) bt_topMost_Click(sender, e);
                                 if (authStatus == 1)
                                 {
                                     MessageBox.Show("401 Unauthorized: Please unlock KAREL resources on the teach pendant:\nMENU - SETUP - HostComm - HTTP", "Authorization Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -254,105 +343,135 @@ namespace FRTeachPendant
                             return;
                         }
 
-
-                        // Initialize CGTP sever file
                         Uri url = new Uri(EchoBaseUrl(robotIp) + "/frh/cgtp/echo.htm");
 
                         // R-50iA must wait for the WebView2 initialization started
-                        // on the UI thread. Never navigate an uninitialized control.
+                        // on the UI thread, but never wait without a timeout.
                         bool edgeReady = false;
                         if (robotType == "R-50iA" && webView2InitTask != null)
                         {
-                            try
+                            Task<bool> initTask = webView2InitTask;
+                            Task completed = await Task.WhenAny(initTask, Task.Delay(15000));
+                            if (completed == initTask)
                             {
-                                edgeReady = await webView2InitTask;
+                                try { edgeReady = await initTask; }
+                                catch { edgeReady = false; }
                             }
-                            catch
+                            else
                             {
-                                edgeReady = false;
+                                DiagnosticLog.Warn("WebView2 initialization timed out while connecting");
                             }
                         }
 
-                        // Initialize the UI based on the robot type
+                        // Only UI state changes happen here: no HTTP/FTP calls
+                        // on the UI thread.
                         UpdateUI(() =>
                         {
-                            LayoutFunctionKeys(ControllerType(robotType));
-
-                            if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
-                            {
-                                wb_CGTP_IE.Visible = true;
-                                wb_CGTP_IE.Url = url;
-
-                                wb_CGTP_Edge.Visible = false;
-                                if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
-                                    wb_CGTP_Edge.Source = new Uri("about:blank");
-                            }
-                            else if (robotType == "R-50iA")
-                            {
-                                wb_CGTP_IE.Visible = false;
-                                wb_CGTP_IE.Url = new Uri("about:blank");
-
-                                if (edgeReady)
-                                {
-                                    wb_CGTP_Edge.Visible = true;
-                                    wb_CGTP_Edge.ZoomFactor = 0.6;
-                                    wb_CGTP_Edge.Source = url;
-                                }
-                                else
-                                {
-                                    wb_CGTP_Edge.Visible = false;
-                                    toolTip1.SetToolTip(pnCGTP,
-                                        "WebView2 is not available. Repair the WebView2 Runtime and restart FRiPendant.");
-                                }
-                            }
-                        });  
-
-                        UpdateUI(() =>
-                        {
-                            robotIsConnected = true;                  
-                            //Show robot name
+                            LayoutFunctionKeys(controllerType);
                             try
                             {
                                 if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
                                 {
-                                    robotName = MkWebClient.ReadVar(EchoBaseUrl(robotIp), "*SYSTEM*", "$HOSTNAME", "STR").Value;
-                                    lb_HostName.Text = "HostName:" + robotName;
+                                    desiredWebView2Zoom = 1.0;
+                                    wb_CGTP_Edge.Visible = false;
+                                    if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
+                                        wb_CGTP_Edge.Source = new Uri("about:blank");
+
+                                    if (ieBrowser.Start(pnCGTP, url.ToString()))
+                                    {
+                                        ieBrowser.Show();
+                                    }
+                                    else
+                                    {
+                                        toolTip1.SetToolTip(pnCGTP,
+                                            "A dedicated Internet Explorer instance could not be started.");
+                                    }
                                 }
-                                else
+                                else if (robotType == "R-50iA")
                                 {
-                                    robotName = MkWebClient.ReadVar(EchoBaseUrl(robotIp), "$DID", "$HOSTCOMM.ROBOT_NAME", "STR").Value;
-                                    lb_HostName.Text = "HostName:" + robotName;
+                                    ieBrowser.Close();
+
+                                    if (edgeReady)
+                                    {
+                                        desiredWebView2Zoom = 0.6;
+                                        wb_CGTP_Edge.Visible = true;
+                                        wb_CGTP_Edge.ZoomFactor = desiredWebView2Zoom;
+                                        wb_CGTP_Edge.Source = url;
+                                    }
+                                    else
+                                    {
+                                        wb_CGTP_Edge.Visible = false;
+                                        toolTip1.SetToolTip(pnCGTP,
+                                            "WebView2 is not available. Repair the WebView2 Runtime and restart FRiPendant.");
+                                    }
                                 }
                             }
-                            // If the robot controller Karel resources are not unlocked, show a message to unlock KAREL resources
-                            catch
+                            catch (Exception ex)
+                            {
+                                DiagnosticLog.Warn(ex, "Browser navigation failed during connect");
+                            }
+                        });
+
+                        if (IsDisposed || !IsHandleCreated || isAutoClosing)
+                            return;
+
+                        // Read host name off the UI thread.
+                        string hostName;
+                        try
+                        {
+                            hostName = await Task.Run(() =>
+                                robotType == "R-50iA"
+                                    ? MkWebClient.ReadVar(EchoBaseUrl(robotIp), "$DID", "$HOSTCOMM.ROBOT_NAME", "STR").Value
+                                    : MkWebClient.ReadVar(EchoBaseUrl(robotIp), "*SYSTEM*", "$HOSTNAME", "STR").Value);
+                        }
+                        catch (Exception ex)
+                        {
+                            DiagnosticLog.Warn(ex, "Failed to read controller host name");
+                            UpdateUI(() =>
                             {
                                 InitAll();
                                 MessageBox.Show("401(Unauthorized) error occurs during connection, go to MENU > Settings > Host Communication > HTTP to unlock KAREL resources.");
-                                return;
-                            }
+                            });
+                            return;
+                        }
 
-                            // Exit View
-                            if (cb_bfSelect.Checked)
-                            {
-                                // current screen
-                                SendKeyCode(robotIp, (int)KeyCodes.TpiEdit);
-                                System.Threading.Thread.Sleep(50);
-                                // sencond screen
-                                SendKeyCode(robotIp, (int)KeyCodes.KYDisp);
-                                SendKeyCode(robotIp, (int)KeyCodes.TpiEdit);
-                                System.Threading.Thread.Sleep(50);
-                                // third screen
-                                SendKeyCode(robotIp, (int)KeyCodes.KYDisp);
-                                SendKeyCode(robotIp, (int)KeyCodes.TpiEdit);
-                                System.Threading.Thread.Sleep(50);
-                            }
+                        if (IsDisposed || !IsHandleCreated || isAutoClosing)
+                            return;
 
-                            // Connect to FTP server
-                            ftpClient = new FtpClient(robotIp, ftpPort, adminName, adminPass);
-                            ftpClient.Connect();
+                        bool exitView = cb_bfSelect.Checked;
+                        UpdateUI(() =>
+                        {
+                            robotIsConnected = true;
+                            robotName = hostName;
+                            lb_HostName.Text = "HostName:" + hostName;
+                        });
 
-                            // Init UI
+                        if (exitView)
+                        {
+                            SendKeyCode(robotIp, (int)KeyCodes.TpiEdit);
+                            await Task.Delay(50);
+                            SendKeyCode(robotIp, (int)KeyCodes.KYDisp);
+                            SendKeyCode(robotIp, (int)KeyCodes.TpiEdit);
+                            await Task.Delay(50);
+                            SendKeyCode(robotIp, (int)KeyCodes.KYDisp);
+                            SendKeyCode(robotIp, (int)KeyCodes.TpiEdit);
+                            await Task.Delay(50);
+                        }
+
+                        // Connect to FTP server off the UI thread.
+                        FTPClient.FtpClient newFtp = new FTPClient.FtpClient(robotIp, ftpPort, adminName, adminPass);
+                        await Task.Run(() => newFtp.Connect());
+
+                        if (IsDisposed || !IsHandleCreated || isAutoClosing)
+                        {
+                            CloseFtpClient(newFtp);
+                            return;
+                        }
+
+                        StoreFtpClient(newFtp);
+
+                        UpdateUI(() =>
+                        {
                             timer1.Start();
                             bt_ConnectRobot.Text = "Disconnect";
                             bt_ConnectRobot.BackColor = Color.GreenYellow;
@@ -361,37 +480,37 @@ namespace FRTeachPendant
                             SetFunctionKeysEnabled(true);
                             pnKeyboard.Visible = true;
                             pn_RobotCfg.Visible = false;
-                            AllowDrop = true;
-
+                            try { AllowDrop = true; }
+                            catch (InvalidOperationException ex)
+                            {
+                                // OLE drag-drop registration can fail if the
+                                // shell/OLE apartment is unavailable; file
+                                // upload is optional and must not break ECHO.
+                                DiagnosticLog.Warn(ex, "DragDrop registration failed");
+                            }
                         });
                     }
-
-                    // Catch any exceptions that occur during the connection process and display an error message
+                    // Catch any exceptions that occur during the connection process.
                     catch (Exception ex)
                     {
+                        DiagnosticLog.Error(ex, "Failed to connect pendant to " + robotIp);
                         UpdateUI(() =>
                         {
                             InitAll();
                             MessageBox.Show($"ERROR: {ex.Message}");
                         });
                     }
-                });
-            }
-
-            // Disconnect from the robot controller
-            else if (bt_ConnectRobot.Text == "Disconnect")
-            {
-                Task.Run(() =>
-                {
-                    UpdateUI(() =>
-                    {
-                        InitAll();
-                    });               
                 }
-                );
-
+                // Disconnect from the robot controller
+                else if (bt_ConnectRobot.Text == "Disconnect")
+                {
+                    UpdateUI(InitAll);
+                }
             }
-
+            finally
+            {
+                DiagnosticLog.EndOperation();
+            }
         }
 
         private void UpdateUI(Action action)
@@ -417,6 +536,30 @@ namespace FRTeachPendant
             catch (InvalidOperationException)
             {
                 // The window handle is no longer available during shutdown.
+            }
+            catch (Exception ex)
+            {
+                // A UI update fault must never escape into a background thread
+                // and tear down the process without a diagnostic entry.
+                DiagnosticLog.Warn(ex, "UI update failed");
+            }
+        }
+
+        private void UpdateUIAsync(Action action)
+        {
+            if (action == null || IsDisposed || !IsHandleCreated)
+                return;
+
+            try
+            {
+                if (InvokeRequired)
+                    BeginInvoke(action);
+                else if (!IsDisposed && IsHandleCreated)
+                    action();
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn(ex, "Async UI update failed");
             }
         }
         #endregion
@@ -1163,35 +1306,79 @@ namespace FRTeachPendant
                 return false;
             }
 
-            string baseFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "FRTeachPendant");
-            string primaryFolder = Path.Combine(baseFolder, "WebView2");
-            string recoveryFolder = Path.Combine(
-                baseFolder,
-                "WebView2_Recovery_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+            string primaryFolder = webView2UserDataFolder;
+            string recoveryFolder = primaryFolder + "_Recovery_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
             string[] folders = { primaryFolder, recoveryFolder };
 
             foreach (string folder in folders)
             {
+                if (IsDisposed || isAutoClosing)
+                    return false;
                 try
                 {
                     Directory.CreateDirectory(folder);
+                    DiagnosticLog.Info("WebView2 dedicated userDataFolder: " + folder);
 
-                    var env = await CoreWebView2Environment.CreateAsync(
+                    Task<CoreWebView2Environment> envTask = CoreWebView2Environment.CreateAsync(
                         browserExecutableFolder: null,
                         userDataFolder: folder,
                         options: null);
+                    if (await Task.WhenAny(envTask, Task.Delay(15000)) != envTask)
+                    {
+                        DiagnosticLog.Warn("WebView2 environment creation timed out for " + folder);
+                        continue;
+                    }
+                    if (IsDisposed || isAutoClosing)
+                        return false;
+                    CoreWebView2Environment env = await envTask;
+                    if (IsDisposed || isAutoClosing || wb_CGTP_Edge.IsDisposed)
+                        return false;
 
-                    await wb_CGTP_Edge.EnsureCoreWebView2Async(env);
+                    Task ensureTask = wb_CGTP_Edge.EnsureCoreWebView2Async(env);
+                    if (await Task.WhenAny(ensureTask, Task.Delay(15000)) != ensureTask)
+                    {
+                        DiagnosticLog.Warn("WebView2 control initialization timed out for " + folder);
+                        continue;
+                    }
+                    await ensureTask;
 
                     webView2Ready = true;
 
-                    // Keep the robot page at the zoom set by the application.
-                    // Disabling the zoom control stops the user from changing it
-                    // with the mouse wheel (Ctrl+wheel), keyboard shortcuts or
-                    // pinch gestures, while ZoomFactor set in code still applies.
-                    wb_CGTP_Edge.CoreWebView2.Settings.IsZoomControlEnabled = false;
+                    // Control-level zoom lock for WebView2 (no registry changes):
+                    // 1) IsZoomControlEnabled = false disables Ctrl++, Ctrl+-,
+                    //    Ctrl+mouse wheel and pinch zoom;
+                    // 2) AreBrowserAcceleratorKeysEnabled = false removes the
+                    //    remaining browser zoom shortcuts;
+                    // 3) A document-created script swallows wheel events so an
+                    //    ECHO page script cannot zoom/scroll the viewport;
+                    // 4) NavigationCompleted re-applies the application zoom.
+                    CoreWebView2 core = wb_CGTP_Edge.CoreWebView2;
+                    core.Settings.IsZoomControlEnabled = false;
+                    try { core.Settings.AreBrowserAcceleratorKeysEnabled = false; }
+                    catch { }
+                    try
+                    {
+                        Task scriptTask = core.AddScriptToExecuteOnDocumentCreatedAsync(WheelSuppressScript);
+                        Task ignored = scriptTask.ContinueWith(t =>
+                        {
+                            if (t.IsFaulted)
+                                DiagnosticLog.Warn("Failed to install WebView2 wheel guard");
+                        }, TaskScheduler.Default);
+                    }
+                    catch { }
+                    try
+                    {
+                        wb_CGTP_Edge.NavigationCompleted += (sender, args) =>
+                        {
+                            try
+                            {
+                                if (Math.Abs(wb_CGTP_Edge.ZoomFactor - desiredWebView2Zoom) > 0.001)
+                                    wb_CGTP_Edge.ZoomFactor = desiredWebView2Zoom;
+                            }
+                            catch { }
+                        };
+                    }
+                    catch { }
 
                     wb_CGTP_Edge.CoreWebView2.ProcessFailed += (sender, args) =>
                     {
@@ -1230,6 +1417,14 @@ namespace FRTeachPendant
                 ", EchoPort=" + echoPort + ", FtpPort=" + ftpPort);
             InitWebView2();
 
+            // Enable drag-drop on the upload target only when OLE drag-drop
+            // registration succeeds; never let it crash pendant startup.
+            try { bt_UploadArea.AllowDrop = true; }
+            catch (InvalidOperationException ex)
+            {
+                DiagnosticLog.Warn(ex, "DragDrop registration failed on upload area");
+            }
+
             if (launchDevice != null)
             {
                 BeginInvoke(new Action(() =>
@@ -1247,7 +1442,53 @@ namespace FRTeachPendant
             // Mark as closing so InitAll does not schedule another auto-close.
             isAutoClosing = true;
             timer1.Stop();
+            CloseFtpClient(TakeFtpClient());
             InitAll();
+
+            // Shut down this pendant's dedicated IE process and WebView2
+            // browser process so the controller frees its IE frame at once.
+            ieBrowser.Close();
+            WheelInputGuard.Unregister(pnCGTP);
+            // The WebView2 control is disposed by WinForms after FormClosing;
+            // that shuts down this pendant's dedicated browser process. Clean
+            // up its profile folder afterwards on a background thread.
+            string folderToClean = webView2UserDataFolder;
+            string recoveryPrefix = Path.GetFileName(folderToClean) + "_Recovery_";
+            Task.Run(() =>
+            {
+                try
+                {
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Thread.Sleep(500);
+                        try
+                        {
+                            if (Directory.Exists(folderToClean))
+                                Directory.Delete(folderToClean, true);
+                            string parent = Path.GetDirectoryName(folderToClean);
+                            if (Directory.Exists(parent))
+                            {
+                                foreach (string recovery in Directory.GetDirectories(parent, recoveryPrefix + "*"))
+                                {
+                                    try { Directory.Delete(recovery, true); }
+                                    catch { }
+                                }
+                            }
+                            break;
+                        }
+                        catch (IOException)
+                        {
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Warn(ex, "Failed to clean dedicated WebView2 folder");
+                }
+            });
         }
         #endregion
 
@@ -1282,15 +1523,26 @@ namespace FRTeachPendant
             if (!robotIsConnected) return;
             try
             {
+                string robotIp = tb_robotIP.Text;
+                string echoBaseUrl = EchoBaseUrl(robotIp);
+                FTPClient.FtpClient client = Volatile.Read(ref ftpClient);
+                if (client == null || !client.IsConnected)
+                {
+                    MessageBox.Show("FTP connection is not available.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
                 string programName = null;
-                string controllerType = await Task.Run(() => RobotChecker.GetRobotVersion(tb_robotIP.Text, ftpPort));
+                string controllerType = await Task.Run(() => RobotChecker.GetRobotVersion(robotIp, ftpPort));
                 if (controllerType == "R-30iA" || controllerType == "R-30iB" || controllerType == "R-30iB Plus")
                 {
-                    programName = MkWebClient.ReadVar(EchoBaseUrl(), "*SYSTEM*", "$TP_DEFPROG", "STR").Value;
+                    programName = await Task.Run(
+                        () => MkWebClient.ReadVar(echoBaseUrl, "*SYSTEM*", "$TP_DEFPROG", "STR").Value);
                 }
                 else if (controllerType == "R-50iA")
                 {
-                    programName = MkWebClient.ReadVar(EchoBaseUrl(), "$DID", "$TP_STATUS.SELECTED_PROGRAM", "STR").Value;
+                    programName = await Task.Run(
+                        () => MkWebClient.ReadVar(echoBaseUrl, "$DID", "$TP_STATUS.SELECTED_PROGRAM", "STR").Value);
                 }
 
                 if (string.IsNullOrEmpty(programName))
@@ -1316,14 +1568,14 @@ namespace FRTeachPendant
                     {
                         return await Task.Run(() =>
                         {
-                            ftpClient.ServerPath = serverPath;
-                            return ftpClient.ListDirectory();
+                            client.ServerPath = serverPath;
+                            return client.ListDirectory();
                         });
                     }
                     async Task DownloadFileAsync(string fileName)
                     {
                         string localFile = Path.Combine(localBackupFolder, fileName);
-                        await Task.Run(() => ftpClient.Download(fileName, localFile));
+                        await Task.Run(() => client.Download(fileName, localFile));
                         processedFiles++;
                         int percent = totalFiles == 0 ? 0 : (int)((double)processedFiles / totalFiles * 100);
                         ((IProgress<int>)progress).Report(percent);
@@ -1371,7 +1623,8 @@ namespace FRTeachPendant
             }
             catch (Exception ex)
             {
-                pbBackup.Visible = false;
+                DiagnosticLog.Error(ex, "FTP download failed");
+                UpdateUI(() => pbBackup.Visible = false);
                 MessageBox.Show("Error occurred during download:" + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -1400,260 +1653,235 @@ namespace FRTeachPendant
         }
         #endregion
         #region FTP AOA backup
-        private void bt_Backup_Click(object sender, EventArgs e)
+        private async void bt_Backup_Click(object sender, EventArgs e)
         {
             if (!robotIsConnected) return;
+            FTPClient.FtpClient client = Volatile.Read(ref ftpClient);
+            if (client == null || !client.IsConnected)
+            {
+                MessageBox.Show("FTP connection is not available.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
             // Disable TopMost
-            this.TopMost = false;
+            TopMost = false;
             bt_topMost.BackColor = Color.White;
 
             string file_name = "";
 
             using (FolderBrowserDialog folderDialog = new FolderBrowserDialog())
             {
-                if (folderDialog.ShowDialog() == DialogResult.OK)
-                {
-                    string localPath = folderDialog.SelectedPath;
-                    string timestamp = DateTime.Now.ToString("yyyyMMddHHmm");
-                    string safeHostName = string.Concat(robotName
+                if (folderDialog.ShowDialog() != DialogResult.OK)
+                    return;
+
+                string localPath = folderDialog.SelectedPath;
+                string timestamp = DateTime.Now.ToString("yyyyMMddHHmm");
+                string safeHostName = string.Concat((robotName ?? string.Empty)
                     .Where(c => !Path.GetInvalidFileNameChars().Contains(c)));
 
-                    string backupFolderName = $"{safeHostName}_Backup_{timestamp}";
-                    string backupFolderPath = Path.Combine(localPath, backupFolderName);
-                    Directory.CreateDirectory(backupFolderPath);
+                string backupFolderName = $"{safeHostName}_Backup_{timestamp}";
+                string backupFolderPath = Path.Combine(localPath, backupFolderName);
+                Directory.CreateDirectory(backupFolderPath);
 
-                    // Delete comments
-                    if (cb_Comment.Checked)
+                string echoBaseUrl = EchoBaseUrl();
+                bool commentsOn = cb_Comment.Checked;
+                string activeRobotType = robotType;
+                DiagnosticLog.BeginOperation("FTP AOA backup to " + backupFolderPath);
+
+                try
+                {
+                    // All HTTP and FTP traffic stays on background threads.
+                    await Task.Run(() =>
                     {
-                        // Enable comments
-                        if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
+                        if (activeRobotType == "R-30iA" || activeRobotType == "R-30iB" || activeRobotType == "R-30iB Plus")
                         {
-                            MkWebClient.WriteVar(EchoBaseUrl(), "*SYSTEM*", "$MNDSP_CMNT", "INT", "1");
-                            MkWebClient.WriteVar(EchoBaseUrl(), "*SYSTEM*", "$UI_CONFIG.$IOSTAT_INST", "INT", "1");
+                            MkWebClient.WriteVar(echoBaseUrl, "*SYSTEM*", "$MNDSP_CMNT", "INT", commentsOn ? "1" : "0");
+                            MkWebClient.WriteVar(echoBaseUrl, "*SYSTEM*", "$UI_CONFIG.$IOSTAT_INST", "INT", commentsOn ? "1" : "0");
                         }
-                        else if (robotType == "R-50iA")
+                        else if (activeRobotType == "R-50iA")
                         {
-                            MkWebClient.WriteVar(EchoBaseUrl(), "$DID", "$PROGRAM_EDIT.COMMENT_DISPLAY_ON_EDIT_SCREEN", "INT", "1");
+                            MkWebClient.WriteVar(echoBaseUrl, "$DID", "$PROGRAM_EDIT.COMMENT_DISPLAY_ON_EDIT_SCREEN", "INT", commentsOn ? "1" : "0");
                         }
-                    }
-                    else
-                    {
-                        // Enable comments
-                        if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
-                        {
-                            MkWebClient.WriteVar(EchoBaseUrl(), "*SYSTEM*", "$MNDSP_CMNT", "INT", "0");
-                            MkWebClient.WriteVar(EchoBaseUrl(), "*SYSTEM*", "$UI_CONFIG.$IOSTAT_INST", "INT", "0");
-                        }
-                        else if (robotType == "R-50iA")
-                        {
-                            MkWebClient.WriteVar(EchoBaseUrl(), "$DID", "$PROGRAM_EDIT.COMMENT_DISPLAY_ON_EDIT_SCREEN", "INT", "0");
-                        }
-                    }
+                        client.ServerPath = "MDB:";
+                    });
 
-                    ftpClient.ServerPath = "MDB:";
-                    List<string> tpFileNames = new List<string>(); // Used to store file names without the ".TP" extension
-
-                    // Show the progress bar
-                    this.Invoke(new Action(() =>
+                    UpdateUI(() =>
                     {
                         pbBackup.Visible = true;
                         pbBackup.Value = 0;
-                    }));
-
-                    // Use multithreading to download files
-                    Task.Run(async () =>
-                    {
-                        try
-                        {
-                            // Get the file list in the FTP directory
-                            List<FtpFile> files = ftpClient.ListDirectory();
-                            int totalFiles = files.Count;
-                            int processedFiles = 0;
-
-                            foreach (FtpFile file in files)
-                            {
-                                // Only process files and ignore directories
-                                if (file.Type == FtpFileType.File)
-                                {
-                                    string remoteFilePath = file.Name;
-                                    file_name = remoteFilePath;
-                                    string localFilePath = Path.Combine(backupFolderPath, file.Name);
-
-                                    // Skip the A_MKWEB.PC file
-                                    if (remoteFilePath.Equals("A_MKWEB.PC", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        continue;
-                                    }
-
-                                    // Skip files starting with "-"
-                                    if (remoteFilePath.StartsWith("-", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        continue;
-                                    }
-
-                                    // If the file has a "TP" extension, store the file name without the ".TP" suffix
-                                    if (remoteFilePath.EndsWith(".TP", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        // Remove the ".TP" suffix
-                                        string fileNameWithoutTp = Path.GetFileNameWithoutExtension(remoteFilePath);
-                                        tpFileNames.Add(fileNameWithoutTp);
-                                    }
-
-                                    // Download the file
-                                    await Task.Run(() =>
-                                    {
-                                        ftpClient.Download(remoteFilePath, localFilePath);
-                                    });
-
-                                    // Update the progress bar
-                                    processedFiles++;
-                                    this.Invoke(new Action(() =>
-                                    {
-                                        pbBackup.Value = (int)((double)processedFiles / totalFiles * 100);
-                                    }));
-                                }
-                            }
-
-                            // Download MD: device files
-                            ftpClient.ServerPath = "MD:";
-                            int totalTpFiles = tpFileNames.Count;
-                            int processedTpFiles = 0;
-
-                            foreach (string tpFileName in tpFileNames)
-                            {
-                                // Add the ".LS" suffix
-                                string remoteFilePath = tpFileName + ".ls";
-                                string localFilePath = Path.Combine(backupFolderPath, remoteFilePath);
-
-                                await Task.Run(() =>
-                                {
-                                    ftpClient.Download(remoteFilePath, localFilePath);
-                                });
-
-                                // Update the progress bar
-                                processedTpFiles++;
-                                this.Invoke(new Action(() =>
-                                {
-                                    pbBackup.Value = (int)((double)(processedFiles + processedTpFiles) / (totalFiles + totalTpFiles) * 100);
-                                }));
-                            }
-
-                            // Return to the main thread to update the UI
-                            this.Invoke(new Action(() =>
-                            {
-                                pbBackup.Visible = false;
-                                MessageBox.Show("Backup completed!", "Prompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            }));
-                        }
-                        catch (Exception ex)
-                        {
-                            // Return to the main thread to update the UI
-                            this.Invoke(new Action(() =>
-                            {
-                                pbBackup.Visible = false;
-                                MessageBox.Show($"An error occurred: {ex.Message}, file: {file_name}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                            }));
-                        }
                     });
+
+                    List<string> tpFileNames = new List<string>();
+
+                    List<FtpFile> files = await Task.Run(() => client.ListDirectory());
+                    int totalFiles = files.Count;
+                    int processedFiles = 0;
+
+                    foreach (FtpFile file in files)
+                    {
+                        if (IsDisposed || isAutoClosing)
+                            return;
+
+                        if (file.Type == FtpFileType.File)
+                        {
+                            string remoteFilePath = file.Name;
+                            file_name = remoteFilePath;
+                            string localFilePath = Path.Combine(backupFolderPath, file.Name);
+
+                            if (remoteFilePath.Equals("A_MKWEB.PC", StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            if (remoteFilePath.StartsWith("-", StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            if (remoteFilePath.EndsWith(".TP", StringComparison.OrdinalIgnoreCase))
+                                tpFileNames.Add(Path.GetFileNameWithoutExtension(remoteFilePath));
+
+                            await Task.Run(() => client.Download(remoteFilePath, localFilePath));
+
+                            processedFiles++;
+                            UpdateUI(() =>
+                                pbBackup.Value = totalFiles == 0 ? 100 :
+                                    (int)((double)processedFiles / totalFiles * 100));
+                        }
+                    }
+
+                    // Download MD: device files
+                    await Task.Run(() => client.ServerPath = "MD:");
+                    int totalTpFiles = tpFileNames.Count;
+                    int processedTpFiles = 0;
+
+                    foreach (string tpFileName in tpFileNames)
+                    {
+                        if (IsDisposed || isAutoClosing)
+                            return;
+
+                        string remoteFilePath = tpFileName + ".ls";
+                        string localFilePath = Path.Combine(backupFolderPath, remoteFilePath);
+                        await Task.Run(() => client.Download(remoteFilePath, localFilePath));
+
+                        processedTpFiles++;
+                        int done = processedFiles + processedTpFiles;
+                        int total = totalFiles + totalTpFiles;
+                        UpdateUI(() => pbBackup.Value = total == 0 ? 100 : (int)((double)done / total * 100));
+                    }
+
+                    UpdateUI(() =>
+                    {
+                        pbBackup.Visible = false;
+                        MessageBox.Show("Backup completed!", "Prompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Error(ex, "FTP AOA backup failed at " + file_name);
+                    UpdateUI(() =>
+                    {
+                        pbBackup.Visible = false;
+                        MessageBox.Show($"An error occurred: {ex.Message}, file: {file_name}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    });
+                }
+                finally
+                {
+                    DiagnosticLog.EndOperation();
                 }
             }
         }
         #endregion
         #region FTP Upload 
-        private void bt_UploadArea_DragDrop(object sender, DragEventArgs e)
+        private async void bt_UploadArea_DragDrop(object sender, DragEventArgs e)
         {
-            if (!robotIsConnected) return;          
-            // Disable TopMost
-            if(this.TopMost == true)
+            if (!robotIsConnected) return;
+            FTPClient.FtpClient client = Volatile.Read(ref ftpClient);
+            if (client == null || !client.IsConnected)
             {
+                MessageBox.Show("FTP connection is not available.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            // Disable TopMost
+            if (TopMost)
                 bt_topMost_Click(sender, e);
+
+            string echoBaseUrl = EchoBaseUrl();
+            bool tpSwitchOn;
+            try
+            {
+                tpSwitchOn = await Task.Run(
+                    () => MkWebClient.GetIoValue(echoBaseUrl, IOType.OperatorPanelOutput, 7).Value != 0);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn(ex, "Failed to read TP switch before upload");
+                MessageBox.Show("Unable to read the teach pendant switch state.", "Notify");
+                return;
             }
 
             // Check teachPendant on
-            if (MkWebClient.GetIoValue(EchoBaseUrl(), IOType.OperatorPanelOutput, 7).Value == 0)
+            if (!tpSwitchOn)
             {
                 MessageBox.Show("Program upload not allowed.\r\n Please turn the teach pendant mode switch to ON.", "Notify");
                 return;
             }
 
-
-            // Get the dragged file paths
             string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-            if (files.Length > 0)
+            if (files == null || files.Length == 0)
+                return;
+
+            string[] allowedExtensions = { ".TP", ".PC", ".VR", ".LS" };
+            List<string> filesToUpload = new List<string>();
+
+            foreach (string file in files)
             {
-                // List of allowed file extensions
-                string[] allowedExtensions = { ".TP", ".PC", ".VR", ".LS" };
-                ftpClient.ServerPath = "MDB:"; // Set FTP server path
-
-                // Create a list to store files to be uploaded
-                List<string> filesToUpload = new List<string>();
-
-                foreach (string file in files)
-                {
-                    string fileName = Path.GetFileName(file); // Get the file name part
-                    string fileExtension = Path.GetExtension(file).ToUpper(); // Get the file extension and convert it to uppercase
-
-                    // Check whether the file extension is in the allowed list
-                    if (Array.IndexOf(allowedExtensions, fileExtension) >= 0)
-                    {
-                        filesToUpload.Add(file); // Add to the upload list
-                    }
-                    else
-                    {
-                        MessageBox.Show($"Uploading this file type is not allowed: {fileExtension} (file: {fileName})", "File Type Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    }
-                }
-
-                // If there are files to upload, show a confirmation dialog
-                if (filesToUpload.Count > 0)
-                {
-                    DialogResult result = MessageBox.Show($"Do you want to upload {filesToUpload.Count} files to the FTP server?", "Confirm Upload", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-
-                    // Decide whether to upload based on the user's choice
-                    if (result == DialogResult.Yes)
-                    {
-                        // Create a new thread to handle file uploads
-                        Thread uploadThread = new Thread(() =>
-                        {
-                            try
-                            {
-                                int uploadedCount = 0;
-                                foreach (string file in filesToUpload)
-                                {
-                                    string fileName = Path.GetFileName(file);
-                                    ftpClient.Upload(file, fileName); // Upload file
-                                    uploadedCount++;
-                                }
-
-                                // Return to the main thread to update the UI
-                                this.Invoke(new Action(() =>
-                                {
-                                    MessageBox.Show($"Successfully uploaded {uploadedCount} files to the FTP server!", "Upload Successful", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                                }));
-                            }
-                            catch (Exception ex)
-                            {
-                                // Return to the main thread to update the UI
-                                this.Invoke(new Action(() =>
-                                {
-                                    MessageBox.Show($"An error occurred while uploading files: {ex.Message}", "Upload Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                                }));
-                            }
-                        });
-
-                        // Start the thread
-                        uploadThread.Start();
-                    }
-                    else
-                    {
-                        // If the user chooses to cancel the upload, show a message
-                        MessageBox.Show("File upload has been canceled!", "Operation Canceled", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    }
-                }
+                string fileName = Path.GetFileName(file);
+                string fileExtension = Path.GetExtension(file).ToUpper();
+                if (Array.IndexOf(allowedExtensions, fileExtension) >= 0)
+                    filesToUpload.Add(file);
                 else
+                    MessageBox.Show($"Uploading this file type is not allowed: {fileExtension} (file: {fileName})", "File Type Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+
+            if (filesToUpload.Count == 0)
+            {
+                MessageBox.Show("There are no files allowed to be uploaded!", "Operation Canceled", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            DialogResult result = MessageBox.Show($"Do you want to upload {filesToUpload.Count} files to the FTP server?", "Confirm Upload", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (result != DialogResult.Yes)
+            {
+                MessageBox.Show("File upload has been canceled!", "Operation Canceled", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            DiagnosticLog.BeginOperation("FTP upload of " + filesToUpload.Count + " file(s)");
+            try
+            {
+                await Task.Run(() =>
                 {
-                    MessageBox.Show("There are no files allowed to be uploaded!", "Operation Canceled", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
+                    client.ServerPath = "MDB:";
+                    foreach (string file in filesToUpload)
+                    {
+                        if (IsDisposed || isAutoClosing)
+                            return;
+                        client.Upload(file, Path.GetFileName(file));
+                    }
+                });
+
+                UpdateUI(() => MessageBox.Show(
+                    $"Successfully uploaded {filesToUpload.Count} files to the FTP server!",
+                    "Upload Successful", MessageBoxButtons.OK, MessageBoxIcon.Information));
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Error(ex, "FTP upload failed");
+                UpdateUI(() => MessageBox.Show(
+                    $"An error occurred while uploading files: {ex.Message}",
+                    "Upload Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
+            }
+            finally
+            {
+                DiagnosticLog.EndOperation();
             }
         }
         private void bt_UploadArea_DragEnter(object sender, DragEventArgs e)
@@ -1720,7 +1948,15 @@ namespace FRTeachPendant
                 var completed = await Task.WhenAny(getLibTask, Task.Delay(1500));
                 if (completed == getLibTask)
                 {
-                    version = getLibTask.Result;
+                    version = await getLibTask;
+                }
+                else
+                {
+                    // Observe the abandoned task so a late failure does not
+                    // surface as an unobserved task exception.
+                    var ignored = getLibTask.ContinueWith(
+                        t => { var e = t.Exception; },
+                        TaskScheduler.Default);
                 }
             }
             catch
@@ -1781,8 +2017,18 @@ namespace FRTeachPendant
                     string echoBaseUrl = EchoBaseUrl(robotIp);
                     try
                     {
-                        var ioValue = await Task.Run(
+                        Task<GetIoValueResponse> ioTask = Task.Run(
                             () => MkWebClient.GetIoValue(echoBaseUrl, IOType.OperatorPanelOutput, 7));
+                        Task completed = await Task.WhenAny(ioTask, Task.Delay(3000));
+                        if (completed != ioTask)
+                        {
+                            var ignored = ioTask.ContinueWith(
+                                t => { var ignoredException = t.Exception; },
+                                TaskScheduler.Default);
+                            throw new TimeoutException("TP switch read timed out after 3000 ms");
+                        }
+
+                        GetIoValueResponse ioValue = await ioTask;
 
                         if (IsDisposed || !IsHandleCreated || isAutoClosing ||
                             Interlocked.Read(ref connectionCheckGeneration) != generation)
@@ -1927,8 +2173,9 @@ namespace FRTeachPendant
             Interlocked.Exchange(ref connectionCheckRunning, 0);
             consecutiveConnectionFailures = 0;
 
-            ftpClient = null;
-        
+            // Disconnect the FTP control session owned by this pendant.
+            CloseFtpClient(TakeFtpClient());
+
             robotIsConnected = false;
             // Discard queued key reports from the dropped session so they are
             // not delivered after a later reconnect.
@@ -1940,16 +2187,18 @@ namespace FRTeachPendant
             bt_ConnectRobot.BackColor = Color.White;
             lb_HostName.Text = "";
 
+            // Quit the dedicated IE process so the controller immediately
+            // releases this pendant's IE frame instead of holding a stale slot.
+            ieBrowser.Close();
             try
             {
-                wb_CGTP_IE.Navigate("about:blank");
+                if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
+                    wb_CGTP_Edge.Source = new Uri("about:blank");
             }
-            catch (ObjectDisposedException)
+            catch (Exception ex)
             {
-                return;
+                DiagnosticLog.Warn(ex, "WebView2 reset to about:blank failed");
             }
-            if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
-                wb_CGTP_Edge.Source = new Uri("about:blank");
 
             pnKeyboard.Enabled = false;
             SetFunctionKeysEnabled(false);
