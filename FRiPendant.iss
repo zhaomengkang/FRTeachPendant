@@ -600,8 +600,9 @@ end;
 procedure ConfigureIeTrustedRanges();
 var
   Prefixes: TStringList;
-  SubKey, Existing: String;
+  SubKey, Existing, IeMainKey: String;
   i, n, Applied: Integer;
+  TpgValue: Cardinal;
   Found: Boolean;
 begin
   Applied := 0;
@@ -669,6 +670,22 @@ begin
   end;
   Log('Configured ' + IntToStr(Applied) + '/' + IntToStr(19) +
     ' IE Trusted Sites (Zone 2) ranges');
+
+  { IE10+ manager is always 64-bit; the 32-bit FANUC UIF ActiveX controls
+    run in a 32-bit tab process. TabProcGrowth=0 forces tabs into the 64-bit
+    manager and breaks those controls (KB 2716529). Only normalize an
+    explicit 0; leave unset or larger values untouched. }
+  IeMainKey := 'Software\Microsoft\Internet Explorer\Main';
+  if RegQueryDWordValue(HKCU, IeMainKey, 'TabProcGrowth', TpgValue) then
+  begin
+    if TpgValue = 0 then
+    begin
+      if RegWriteDWordValue(HKCU, IeMainKey, 'TabProcGrowth', 1) then
+        Log('Reset IE TabProcGrowth from 0 to 1 for 32-bit ActiveX tabs')
+      else
+        Log('Failed to reset IE TabProcGrowth');
+    end;
+  end;
 end;
 
 

@@ -14,16 +14,22 @@ namespace FRTeachPendant
     {
         public string Language { get; set; }
 
+        public string BrowserEngine { get; set; }
+
         public AppConfig()
         {
             Language = ConfigStore.LanguageEnglish;
+            BrowserEngine = string.Empty;
         }
     }
 
     public static class ConfigStore
     {
-                public const string LanguageEnglish = "en";
+        public const string LanguageEnglish = "en";
         public const string LanguageChinese = "zh";
+
+        public const string BrowserEngineEdge = "Edge";
+        public const string BrowserEngineIe = "IE";
 
         private static readonly string DataDirectory = AppDomain.CurrentDomain.BaseDirectory;
 
@@ -95,6 +101,7 @@ namespace FRTeachPendant
                 config = new AppConfig();
 
             config.Language = NormalizeLanguagePreference(config.Language);
+            config.BrowserEngine = NormalizeBrowserEngine(config.BrowserEngine);
             if (config.Folders == null)
                 config.Folders = new System.Collections.Generic.List<DeviceFolder>();
             if (config.Devices == null)
@@ -189,6 +196,18 @@ namespace FRTeachPendant
             string v = value.Trim().ToLowerInvariant();
             return (v == LanguageChinese || v == "cn" || v.StartsWith("zh", StringComparison.Ordinal))
                 ? LanguageChinese : LanguageEnglish;
+        }
+
+        private static string NormalizeBrowserEngine(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+            string v = value.Trim();
+            return string.Equals(v, BrowserEngineIe, StringComparison.OrdinalIgnoreCase)
+                ? BrowserEngineIe
+                : string.Equals(v, BrowserEngineEdge, StringComparison.OrdinalIgnoreCase)
+                    ? BrowserEngineEdge
+                    : string.Empty;
         }
 
         private static DeviceLibraryData ReadDeviceLibrary(string path)

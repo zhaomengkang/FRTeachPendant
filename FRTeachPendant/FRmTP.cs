@@ -333,10 +333,19 @@ namespace FRTeachPendant
 
                         Uri url = new Uri(EchoBaseUrl(robotIp) + "/frh/cgtp/echo.htm");
 
-                        // R-50iA must wait for the WebView2 initialization started
-                        // on the UI thread, but never wait without a timeout.
+                        // ECHO engine is fixed by controller model. No config
+                        // override may divert an R-30 series controller to
+                        // WebView2:
+                        //   R-30iA / R-30iB / R-30iB Plus -> IE WebBrowser (ActiveX CGTP)
+                        //   R-50iA                       -> Edge WebView2 (jcgtp)
+                        string model = (robotType ?? string.Empty).Trim();
+                        bool useIe =
+                            string.Equals(model, "R-30iA", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(model, "R-30iB", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(model, "R-30iB Plus", StringComparison.OrdinalIgnoreCase);
+                        bool useEdge = string.Equals(model, "R-50iA", StringComparison.OrdinalIgnoreCase);
                         bool edgeReady = false;
-                        if (robotType == "R-50iA" && webView2InitTask != null)
+                        if (useEdge && webView2InitTask != null)
                         {
                             Task<bool> initTask = webView2InitTask;
                             Task completed = await Task.WhenAny(initTask, Task.Delay(15000));
@@ -356,9 +365,15 @@ namespace FRTeachPendant
                         UpdateUI(() =>
                         {
                             LayoutFunctionKeys(controllerType);
+                            DiagnosticLog.Info(
+                                "ECHO engine selected: " +
+                                (useEdge
+                                    ? (edgeReady ? "WebView2/jcgtp" : "WebView2/jcgtp (unavailable)")
+                                    : (useIe ? "IE/ActiveX" : "none (unknown model)")) +
+                                " [model=" + model + ", url=" + url + "]");
                             try
                             {
-                                if (robotType == "R-30iA" || robotType == "R-30iB" || robotType == "R-30iB Plus")
+                                if (useIe)
                                 {
                                     UsesIeBrowser = true;
                                     desiredWebView2Zoom = 1.0;
@@ -382,7 +397,7 @@ namespace FRTeachPendant
                                         SetCgTip("TipIeFailed");
                                     }
                                 }
-                                else if (robotType == "R-50iA")
+                                else if (useEdge)
                                 {
                                     UsesIeBrowser = false;
                                     ieBrowser.Close();
@@ -398,6 +413,7 @@ namespace FRTeachPendant
                                     else
                                     {
                                         wb_CGTP_Edge.Visible = false;
+                                        SetCgTip("TipIeFailed");
                                     }
                                 }
                             }

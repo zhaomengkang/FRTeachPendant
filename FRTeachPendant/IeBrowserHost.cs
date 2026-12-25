@@ -93,6 +93,9 @@ namespace FRTeachPendant
         [DllImport("shell32.dll")]
         private static extern void DragAcceptFiles(IntPtr hWnd, bool fAccept);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool IsWow64Process(IntPtr hProcess, out bool wow64Process);
+
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
         [StructLayout(LayoutKind.Sequential)]
@@ -118,6 +121,8 @@ namespace FRTeachPendant
         private int preNavigateChecks;
         private int contentReadyChecks;
         private bool contentReadySignaled;
+        private int lateDiagnosticsTicks;
+        private bool lateDiagnosticsDone;
 
         /// <summary>
         /// Raised once the delayed ECHO navigation has finished loading (or a
@@ -150,6 +155,13 @@ namespace FRTeachPendant
 
             try
             {
+                // A leftover 64-bit -Embedding broker from an earlier session can
+                // be reused by COM even when this process is x86, which would
+                // load 64-bit iexplore.exe and fail to instantiate the 32-bit
+                // FANUC UIF ActiveX controls. Clear orphaned brokers first.
+                if (Volatile.Read(ref activeFrames) == 0)
+                    ReleaseOrphanedBroker(false);
+
                 Type ieType = Type.GetTypeFromCLSID(CLSID_InternetExplorer, true);
                 comObject = Activator.CreateInstance(ieType);
                 Interlocked.Increment(ref activeFrames);
@@ -240,9 +252,25 @@ namespace FRTeachPendant
                 pendingUrl = url;
                 StartGeometrySync();
 
+                // IE10+ manager frame is always 64-bit on 64-bit Windows; the
+                // 32-bit ActiveX controls live in a 32-bit tab process. Query
+                // bitness via IsWow64Process only (MainModule.FileName would
+                // throw a first-chance Win32Exception crossing 32/64 bit).
+                string ieBitness = "unknown";
+                try
+                {
+                    using (Process ieProc = Process.GetProcessById((int)processId))
+                    {
+                        bool wow64;
+                        if (IsWow64Process(ieProc.Handle, out wow64))
+                            ieBitness = wow64 ? "x86" : "x64";
+                    }
+                }
+                catch { }
                 DiagnosticLog.Info(
                     "Created IE frame: HWND=" + hwnd +
-                    ", IE process=" + processId + ", host=" + host.Name);
+                    ", IE process=" + processId + ", host=" + host.Name +
+                    ", managerBitness=" + ieBitness);
                 return true;
             }
             catch (Exception ex)
@@ -292,6 +320,8 @@ namespace FRTeachPendant
                 ie.Navigate2(url);
                 contentReadyChecks = 0;
                 contentReadySignaled = false;
+                lateDiagnosticsTicks = 0;
+                lateDiagnosticsDone = false;
                 StartGeometrySync();
             }
             catch (Exception ex)
@@ -458,6 +488,8 @@ namespace FRTeachPendant
                 preNavigateChecks = 0;
                 contentReadyChecks = 0;
                 contentReadySignaled = false;
+                lateDiagnosticsTicks = 0;
+                lateDiagnosticsDone = false;
                 System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
                 timer.Interval = 250;
                 timer.Tick += delegate(object sender, EventArgs e)
@@ -518,7 +550,14 @@ namespace FRTeachPendant
                             catch { }
                             DiagnosticLog.Info(
                                 "IE ECHO content ready: " + (loaded ? "document complete" : "timeout"));
+                            DumpContentDiagnostics();
                         }
+                    }
+
+                    if (contentReadySignaled && !lateDiagnosticsDone && ++lateDiagnosticsTicks >= 12)
+                    {
+                        lateDiagnosticsDone = true;
+                        DumpContentDiagnostics(true);
                     }
 
                     if (contentReadySignaled && --geometryRetries <= 0)
@@ -526,6 +565,116 @@ namespace FRTeachPendant
                 };
                 geometryTimer = timer;
                 timer.Start();
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Logs the actual ECHO frameset and every child frame's URL, <object>
+        /// classids and visible text once loading settles, so a blank ECHO panel
+        /// can be traced to navigation, ActiveX instantiation or controller
+        /// registration.
+        /// </summary>
+        private void DumpContentDiagnostics(bool late = false)
+        {
+            string prefix = late ? "IE ECHO late " : "IE ECHO ";
+            try
+            {
+                dynamic ie = comObject;
+                string url = string.Empty;
+                try { url = Convert.ToString(ie.LocationURL); }
+                catch { }
+                dynamic doc = null;
+                try { doc = ie.Document; }
+                catch { }
+                if (doc == null)
+                {
+                    DiagnosticLog.Info(prefix + "content: url=" + url + ", document=<null>");
+                    return;
+                }
+                int frameCount = 0;
+                try { frameCount = doc.Frames.Length; }
+                catch { }
+                DiagnosticLog.Info(prefix + "content: url=" + url + ", frames=" + frameCount);
+
+                for (int i = -1; i < frameCount; i++)
+                {
+                    dynamic frameDoc = null;
+                    dynamic frameWin = null;
+                    if (i < 0)
+                        frameDoc = doc;
+                    else
+                    {
+                        try { frameWin = doc.Frames.Item(i); }
+                        catch { }
+                        if (frameWin != null)
+                        {
+                            try { frameDoc = frameWin.Document; }
+                            catch { }
+                        }
+                    }
+                    if (frameDoc == null)
+                    {
+                        DiagnosticLog.Info(prefix + "frame[" + i + "]: document=<null>");
+                        continue;
+                    }
+
+                    string fUrl = string.Empty;
+                    string fTitle = string.Empty;
+                    string fText = string.Empty;
+                    string fObjects = string.Empty;
+                    try
+                    {
+                        if (frameWin != null)
+                            fUrl = Convert.ToString(frameWin.Location.Href);
+                        else
+                            fUrl = url;
+                    }
+                    catch { }
+                    try { fTitle = Convert.ToString(frameDoc.Title); }
+                    catch { }
+                    try
+                    {
+                        dynamic body = frameDoc.Body;
+                        if (body != null)
+                        {
+                            string inner = Convert.ToString(body.InnerText) ?? string.Empty;
+                            inner = inner.Replace("\r", " ").Replace("\n", " ").Trim();
+                            fText = inner.Length > 240 ? inner.Substring(0, 240) : inner;
+                        }
+                    }
+                    catch { }
+                    try
+                    {
+                        dynamic objs = frameDoc.getElementsByTagName("object");
+                        int count = objs.Length;
+                        StringBuilder classIds = new StringBuilder();
+                        for (int k = 0; k < count && k < 8; k++)
+                        {
+                            try
+                            {
+                                dynamic obj = objs.Item(k);
+                                string classId = Convert.ToString(obj.getAttribute("classid")) ?? string.Empty;
+                                string inst = "?";
+                                string ready = "?";
+                                try { inst = (obj.Object != null) ? "yes" : "no"; }
+                                catch { inst = "err"; }
+                                try { ready = Convert.ToString(obj.readyState) ?? "?"; }
+                                catch { }
+                                classIds.Append(classId).Append("{inst=").Append(inst)
+                                    .Append(",rs=").Append(ready).Append("};");
+                            }
+                            catch { }
+                        }
+                        fObjects = count.ToString() + "[" + classIds.ToString() + "]";
+                    }
+                    catch { }
+
+                    DiagnosticLog.Info(
+                        prefix + "frame[" + i + "]: url=" + fUrl +
+                        ", title=" + fTitle + ", objects=" + fObjects +
+                        ", text=" + fText);
+                }
             }
             catch { }
         }
@@ -582,10 +731,12 @@ namespace FRTeachPendant
                 try
                 {
                     dynamic browser = ie;
-                    // Unload the ECHO page first, then move off-screen and hide
-                    // before Quit() so teardown cannot flash a visible window.
-                    try { browser.Navigate2("about:blank"); }
-                    catch { }
+                    // Do not navigate to about:blank before Quit(): that would
+                    // cross back into the Internet zone (Protected Mode ON),
+                    // forcing a tab process switch and disconnecting the COM
+                    // object before Quit() can run (0x800706B5). The orphaned
+                    // broker is killed right after the last frame closes, which
+                    // unloads the ECHO page and its sockets immediately.
                     try
                     {
                         browser.Left = -32000;
@@ -645,9 +796,10 @@ namespace FRTeachPendant
         /// window (the hidden -Embedding COM broker). Safe: normal user IE
         /// windows always have a visible IEFrame and are never touched.
         /// </summary>
-        private static void ReleaseOrphanedBroker()
+        private static void ReleaseOrphanedBroker(bool delay = true)
         {
-            Thread.Sleep(300);
+            if (delay)
+                Thread.Sleep(300);
             lock (brokerLock)
             {
                 if (Volatile.Read(ref activeFrames) > 0)
