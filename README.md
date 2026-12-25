@@ -1,10 +1,10 @@
 # Software Help Documentation
-Version V2026.12.09 · Author: Zhao Mengkang
+Version V2026.12.25 · Author: Zhao Mengkang
 
 ## Version Information
 | Item | Content |
 |------|---------|
-| Software Version | V2026.12.09 |
+| Software Version | V2026.12.25 |
 | Author | Zhao Mengkang |
 | WeChat | Mengk_964210817 |
 | QQ | 964210817 |
@@ -20,33 +20,6 @@ URL: https://github.com/zhaomengkang/FRTeachPendant/releases
 **zhaomengkang/FRTeachPendant: Fanuc Robot Remote TeachPendant**
 URL: https://github.com/zhaomengkang/FRTeachPendant
 
-## Changelog
-### 2026.12.09
-- Added outbound firewall rules allowing the tool to connect to the robot controller on TCP ports 80 (ECHO), 21 (FTP) and 3080 (CGTP), deduplicated on reinstall and removed on uninstall
-- Added automatic WebView2 Runtime detection to skip the bootstrapper when already installed
-
-### 2026.08.22
-- Adjusted UI control appearance
-
-### 2026.07.22
-- Fixed some bugs
-- Removed unsupported risk items
-
-### 2026.07.08
-- Added support for R-30iA, R-30iB, R-30iB Plus, R-50iA controllers
-- Fixed blurry screen display issue
-- Redesigned FTP client, switched from webFTP to FTP
-- Added program upload restriction: upload only allowed when teach pendant key switch is ON
-- Changed the Help documentation display to HTML
-
-### 2026.02.19
-- Added password unlock key calculation tool
-- Rewrote KAREL program
-- Redesigned UI layout
-
-### 2025.07.05
-- Project launched for the first time; this tool supports remote teach pendant access
-
 ## Instructions
 ### Software Dependencies
 iPendant Controls dependency files:
@@ -55,6 +28,8 @@ iPendant Controls dependency files:
 
 VC Runtime:
 - Microsoft Visual C++ 2008 Redistributable (X86)
+- Microsoft Visual C++ 2013 Redistributable (X86)
+- Microsoft Visual C++ 2015-2022 Redistributable (X86)
 
 Robot option:
 - R632 - KAREL
@@ -83,7 +58,7 @@ If you encounter this issue, please try the following solutions in order:
 2. A local firewall may be blocking the connection. Please disable the firewall.
 3. The screen resolution may be too low. Adjust it to an appropriate resolution.
 4. This application cannot be added to "Allow an app through firewall" during installation. Please add it manually.
-5. Microsoft Visual C++ 2008 (X86) may have been uninstalled. Please reinstall this tool.
+5. Microsoft Visual C++ 2008 / 2013 / 2015-2022 (X86) may have been uninstalled. Please reinstall this tool.
 6. `fripendant.ocx` or `frinppwnd.dll` may have been deleted. Please reinstall this tool.
 
 ## License

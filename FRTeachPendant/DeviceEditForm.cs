@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -20,7 +20,7 @@ namespace FRTeachPendant
         {
             this.library = library;
             Device = device ?? new DeviceEntry();
-            Text = device == null ? "Add device" : "Edit device";
+            Text = ResourceText.Get(device == null ? "AddDevice" : "EditDevice");
             Icon = DeviceManagerForm.LoadAppIcon();
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -28,7 +28,7 @@ namespace FRTeachPendant
             MinimizeBox = false;
             ShowInTaskbar = false;
             ClientSize = new Size(460, 349);
-            Font = new Font("Segoe UI", 9F);
+            Font = DeviceManagerForm.UiFont();
             BackColor = Color.FromArgb(249, 250, 252);
 
             BuildUi();
@@ -51,17 +51,17 @@ namespace FRTeachPendant
             for (int i = 0; i < 6; i++)
                 table.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
 
-            table.Controls.Add(NewLabel("Name"), 0, 0);
+            table.Controls.Add(NewLabel(ResourceText.Get("Name")), 0, 0);
             table.Controls.Add(tbName, 1, 0);
-            table.Controls.Add(NewLabel("IP address"), 0, 1);
+            table.Controls.Add(NewLabel(ResourceText.Get("IpAddress")), 0, 1);
             table.Controls.Add(tbIp, 1, 1);
-            table.Controls.Add(NewLabel("User"), 0, 2);
+            table.Controls.Add(NewLabel(ResourceText.Get("User")), 0, 2);
             table.Controls.Add(tbUser, 1, 2);
-            table.Controls.Add(NewLabel("Password"), 0, 3);
+            table.Controls.Add(NewLabel(ResourceText.Get("Password")), 0, 3);
             table.Controls.Add(tbPassword, 1, 3);
-            table.Controls.Add(NewLabel("Echo port"), 0, 4);
+            table.Controls.Add(NewLabel(ResourceText.Get("EchoPort")), 0, 4);
             table.Controls.Add(numEchoPort, 1, 4);
-            table.Controls.Add(NewLabel("FTP port"), 0, 5);
+            table.Controls.Add(NewLabel(ResourceText.Get("FtpPort")), 0, 5);
             table.Controls.Add(numFtpPort, 1, 5);
 
             StyleInput(tbName);
@@ -86,7 +86,7 @@ namespace FRTeachPendant
 
             Button cancel = new Button
             {
-                Text = "Cancel",
+                Text = ResourceText.Get("Cancel"),
                 DialogResult = DialogResult.Cancel,
                 Size = new Size(92, 32),
                 Location = new Point(ClientSize.Width - 108, 13)
@@ -95,7 +95,7 @@ namespace FRTeachPendant
 
             Button ok = new Button
             {
-                Text = "OK",
+                Text = ResourceText.Get("OK"),
                 DialogResult = DialogResult.OK,
                 Size = new Size(92, 32),
                 Location = new Point(ClientSize.Width - 208, 13)
@@ -127,7 +127,7 @@ namespace FRTeachPendant
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleRight,
                 ForeColor = Color.FromArgb(74, 85, 104),
-                Font = new Font("Segoe UI", 9F),
+                Font = DeviceManagerForm.UiFont(),
                 Margin = new Padding(0, 7, 10, 7)
             };
         }
@@ -136,7 +136,7 @@ namespace FRTeachPendant
         {
             box.Dock = DockStyle.Fill;
             box.Margin = new Padding(0, 7, 0, 7);
-            box.Font = new Font("Segoe UI", 9F);
+            box.Font = DeviceManagerForm.UiFont();
             box.BorderStyle = BorderStyle.FixedSingle;
             box.BackColor = Color.White;
             box.ForeColor = Color.FromArgb(38, 50, 56);
@@ -147,7 +147,7 @@ namespace FRTeachPendant
         {
             box.Dock = DockStyle.Fill;
             box.Margin = new Padding(0, 7, 0, 7);
-            box.Font = new Font("Segoe UI", 9F);
+            box.Font = DeviceManagerForm.UiFont();
             box.BorderStyle = BorderStyle.FixedSingle;
             box.BackColor = Color.White;
             box.ForeColor = Color.FromArgb(38, 50, 56);
@@ -161,7 +161,7 @@ namespace FRTeachPendant
         {
             button.FlatStyle = FlatStyle.Flat;
             button.UseVisualStyleBackColor = false;
-            button.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            button.Font = DeviceManagerForm.UiFont(9F, FontStyle.Bold);
             if (primary)
             {
                 button.BackColor = Color.FromArgb(47, 111, 237);
@@ -216,13 +216,13 @@ namespace FRTeachPendant
             string ip = tbIp.Text.Trim();
             if (name.Length == 0)
             {
-                MessageBox.Show("Device name is required.", "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(ResourceText.Get("NameRequired"), "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 DialogResult = DialogResult.None;
                 return;
             }
             if (ip.Length == 0)
             {
-                MessageBox.Show("IP address is required.", "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(ResourceText.Get("IpRequired"), "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 DialogResult = DialogResult.None;
                 return;
             }
@@ -231,7 +231,7 @@ namespace FRTeachPendant
             if (IsDuplicateDevice(ip, echoPort, ftpPort))
             {
                 MessageBox.Show(
-                    "A device with the same IP address, echo port and FTP port already exists.",
+                    ResourceText.Get("DuplicateDevice"),
                     "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 DialogResult = DialogResult.None;
                 return;

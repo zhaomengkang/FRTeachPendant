@@ -1,4 +1,4 @@
-using FRTeachPendant.Properties;
+﻿using FRTeachPendant.Properties;
 using FTPClient;
 using Microsoft.Web.WebView2.Core;
 using System;
@@ -84,6 +84,16 @@ namespace FRTeachPendant
 
             pnCGTP.Resize += (s, e) => ieBrowser.ResizeToHost();
             pnCGTP.VisibleChanged += (s, e) => ieBrowser.SyncVisibility();
+            ieLoadingOverlay.Dock = DockStyle.Fill;
+            ieLoadingOverlay.BackColor = this.BackColor;
+            ieLoadingOverlay.Visible = false;
+            ieLoadingOverlay.Enabled = false;
+            pnCGTP.Controls.Add(ieLoadingOverlay);
+            ieLoadingOverlay.BringToFront();
+            ieBrowser.ContentReady += delegate
+            {
+                UpdateUI(() => ieLoadingOverlay.Visible = false);
+            };
             // FANUC ECHO pages have a fixed layout. Suppress wheel input over
             // the browser viewport through the control-level WheelInputGuard
             // (installed in Program.Main), plus WebView2 settings/scripts.
@@ -102,8 +112,8 @@ namespace FRTeachPendant
                     ftpPort = launchDevice.FtpPort;
             }
 
-            //ToolTips
-            initToolTips();
+            // Tooltips and UI text follow the language in config.xml
+            ApplyLanguage();
 
             // Connection settings and connect/disconnect controls are managed by the device list.
             pn_RobotCfg.Visible = false;
@@ -117,41 +127,6 @@ namespace FRTeachPendant
                 Text = "TeachPendant - " + launchDevice.Name + " (" + launchDevice.Ip + ")";
             }
         }
-
-        #region ToolTips
-        private void initToolTips()
-        {
-            toolTip1.ToolTipTitle = "Mengk Tips";
-
-            // Tooltip for tb_robotIP
-            toolTip1.SetToolTip(tb_robotIP, "Enter the IP address of the robot controller.");
-
-            // Tooltip for bt_ConnectRobot
-            toolTip1.SetToolTip(bt_ConnectRobot, "Connect to the robot controller");
-
-            // Tooltip for bt_tbKeyShow
-            toolTip1.SetToolTip(bt_tbKeyShow, "Show/Hide the teach pendant keyboard");
-
-            // Tooltip for bt_topMost
-            toolTip1.SetToolTip(bt_topMost, "Keep the window always on top");
-
-            // Tooltip for bt_Backup
-            toolTip1.SetToolTip(bt_Backup, "Back up robot files to a local folder");
-
-            // Tooltip for bt_KeyBoard
-            toolTip1.SetToolTip(bt_KeyBoard, "Send a string to the robot controller");
-
-            // Tooltip for tb_name
-            toolTip1.SetToolTip(tb_name, "Administrator username for password-protected functions (level: INSTALL)");
-
-            // Tooltip for tb_password
-            toolTip1.SetToolTip(tb_password, "Administrator password for password-protected functions");
-
-            // Tooltip for bt_help
-            toolTip1.SetToolTip(bt_help, "Something went wrong? Click here for help");
-        }
-        #endregion
-
 
         #region Global Variables
         //FTP
@@ -176,6 +151,9 @@ namespace FRTeachPendant
         // in-process WebBrowser ActiveX across pendants makes FANUC controllers
         // see stale/merged IE frames and reject ECHO display.
         private readonly IeBrowserHost ieBrowser = new IeBrowserHost();
+        // Opaque cover shown over pnCGTP while the embedded IE frame loads
+        // about:blank and the ECHO page; hides its white blank phase.
+        private readonly Panel ieLoadingOverlay = new Panel();
 
         // Pendant instances launched from the device manager have no manual
         // connect/disconnect controls, so an unconnected instance closes itself.
@@ -264,22 +242,22 @@ namespace FRTeachPendant
                     {
                         DiagnosticLog.Warn(ex, "Ping failed for " + robotIp);
                         UpdateUI(InitAll);
-                        MessageBox.Show($"ERROR: iP Address invalid.\n Response: {ex.Message}");
+                        MessageBox.Show(PFormat("MsgInvalidIp", ex.Message));
                         return;
                     }
                 }
                 if (!pingOk)
                 {
                     UpdateUI(InitAll);
-                    MessageBox.Show("ERROR: Ping failed");
+                    MessageBox.Show(PText("MsgPingFailed"));
                     return;
                 }
                 #endregion
 
                 // Connect to the robot controller
-                if (bt_ConnectRobot.Text == "Connect")
+                if (!robotIsConnected)
                 {
-                    bt_ConnectRobot.Text = "Connecting";
+                    bt_ConnectRobot.Text = PText("BtConnecting");
 
                     try
                     {
@@ -293,7 +271,7 @@ namespace FRTeachPendant
                                 pnKeyboard.Enabled = false;
                                 SetFunctionKeysEnabled(false);
                                 InitAll();
-                                MessageBox.Show("Not the FANUC R-30iA,R-30iB,R-30iB Plus,R-50iA  Controller.\n");
+                                MessageBox.Show(PText("MsgUnsupportedController"));
                             });
                             return;
                         }
@@ -306,7 +284,7 @@ namespace FRTeachPendant
                             UpdateUI(() =>
                             {
                                 InitAll();
-                                MessageBox.Show("Not the FANUC R-30iA,R-30iB,R-30iB Plus,R-50iA  Controller.\n");
+                                MessageBox.Show(PText("MsgUnsupportedController"));
                             });
                             return;
                         }
@@ -320,7 +298,7 @@ namespace FRTeachPendant
                             UpdateUI(() =>
                             {
                                 InitAll();
-                                MessageBox.Show("Karel Program Load Error\n");
+                                MessageBox.Show(PText("MsgKarelLoadError"));
                             });
                             return;
                         }
@@ -335,19 +313,19 @@ namespace FRTeachPendant
                                 if (TopMost) bt_topMost_Click(sender, e);
                                 if (authStatus == 1)
                                 {
-                                    MessageBox.Show("401 Unauthorized: Please unlock KAREL resources on the teach pendant:\nMENU - SETUP - HostComm - HTTP", "Authorization Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                    MessageBox.Show(PText("Msg401"), PText("CaptionAuth"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                 }
                                 else if (authStatus == 2)
                                 {
-                                    MessageBox.Show("402 Payment Required: HTTP access requires payment or license", "Payment Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                    MessageBox.Show(PText("Msg402"), PText("CaptionPayment"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                 }
                                 else if (authStatus == 3)
                                 {
-                                    MessageBox.Show("403 Forbidden: Please unlock KAREL resources on the teach pendant:\nMENU - SETUP - HostComm - HTTP", "Forbidden", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                    MessageBox.Show(PText("Msg403"), PText("CaptionForbidden"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                 }
                                 else
                                 {
-                                    MessageBox.Show("HTTP access blocked or an error occurred. Please check network and controller settings.", "Authorization Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                    MessageBox.Show(PText("MsgHttpError"), PText("CaptionAuth"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                 }
                             });
                             return;
@@ -388,20 +366,27 @@ namespace FRTeachPendant
                                     if (webView2Ready && wb_CGTP_Edge.CoreWebView2 != null)
                                         wb_CGTP_Edge.Source = new Uri("about:blank");
 
+                                    ieLoadingOverlay.Visible = true;
+                                    ieLoadingOverlay.BringToFront();
                                     if (ieBrowser.Start(pnCGTP, url.ToString()))
                                     {
+                                        // SetParent inserts the IE frame at the
+                                        // top of pnCGTP's z-order; raise the
+                                        // cover again so it stays above it.
+                                        ieLoadingOverlay.BringToFront();
                                         ieBrowser.Show();
                                     }
                                     else
                                     {
-                                        toolTip1.SetToolTip(pnCGTP,
-                                            "A dedicated Internet Explorer instance could not be started.");
+                                        ieLoadingOverlay.Visible = false;
+                                        SetCgTip("TipIeFailed");
                                     }
                                 }
                                 else if (robotType == "R-50iA")
                                 {
                                     UsesIeBrowser = false;
                                     ieBrowser.Close();
+                                    ieLoadingOverlay.Visible = false;
 
                                     if (edgeReady)
                                     {
@@ -413,8 +398,6 @@ namespace FRTeachPendant
                                     else
                                     {
                                         wb_CGTP_Edge.Visible = false;
-                                        toolTip1.SetToolTip(pnCGTP,
-                                            "WebView2 is not available. Repair the WebView2 Runtime and restart FRiPendant.");
                                     }
                                 }
                             }
@@ -427,14 +410,13 @@ namespace FRTeachPendant
                         if (IsDisposed || !IsHandleCreated || isAutoClosing)
                             return;
 
-                        // Read host name off the UI thread.
+                        // Read host name off the UI thread. System variables
+                        // always use the R-30iB (*SYSTEM*) names on every controller.
                         string hostName;
                         try
                         {
-                            hostName = await Task.Run(() =>
-                                robotType == "R-50iA"
-                                    ? MkWebClient.ReadVar(EchoBaseUrl(robotIp), "$DID", "$HOSTCOMM.ROBOT_NAME", "STR").Value
-                                    : MkWebClient.ReadVar(EchoBaseUrl(robotIp), "*SYSTEM*", "$HOSTNAME", "STR").Value);
+                            hostName = await Task.Run(
+                                () => MkWebClient.ReadVar(EchoBaseUrl(robotIp), "*SYSTEM*", "$HOSTNAME", "STR").Value);
                         }
                         catch (Exception ex)
                         {
@@ -442,7 +424,7 @@ namespace FRTeachPendant
                             UpdateUI(() =>
                             {
                                 InitAll();
-                                MessageBox.Show("401(Unauthorized) error occurs during connection, go to MENU > Settings > Host Communication > HTTP to unlock KAREL resources.");
+                                MessageBox.Show(PText("MsgHttpUnlock"));
                             });
                             return;
                         }
@@ -455,7 +437,7 @@ namespace FRTeachPendant
                         {
                             robotIsConnected = true;
                             robotName = hostName;
-                            lb_HostName.Text = "HostName:" + hostName;
+                            lb_HostName.Text = PFormat("LabHostName", hostName);
                         });
 
                         if (exitView)
@@ -485,8 +467,14 @@ namespace FRTeachPendant
                         UpdateUI(() =>
                         {
                             timer1.Start();
-                            bt_ConnectRobot.Text = "Disconnect";
+                            bt_ConnectRobot.Text = PText("BtDisconnect");
                             bt_ConnectRobot.BackColor = Color.GreenYellow;
+                            // Align the host name with the left edge of the CGTP
+                            // display area; shift right only when the standalone
+                            // Connect/Disconnect button is visible.
+                            lb_HostName.Left = bt_ConnectRobot.Visible
+                                ? bt_ConnectRobot.Right + 4
+                                : pnCGTP.Left;
                             lb_HostName.Visible = true;
                             pnKeyboard.Enabled = true;
                             SetFunctionKeysEnabled(true);
@@ -509,12 +497,12 @@ namespace FRTeachPendant
                         UpdateUI(() =>
                         {
                             InitAll();
-                            MessageBox.Show($"ERROR: {ex.Message}");
+                            MessageBox.Show(PFormat("MsgErrorPrefix", ex.Message));
                         });
                     }
                 }
                 // Disconnect from the robot controller
-                else if (bt_ConnectRobot.Text == "Disconnect")
+                else if (robotIsConnected)
                 {
                     UpdateUI(InitAll);
                 }
@@ -1313,8 +1301,6 @@ namespace FRTeachPendant
             catch (Exception ex)
             {
                 LogWebView2Failure(ex);
-                UpdateUI(() => toolTip1.SetToolTip(pnCGTP,
-                    "WebView2 Runtime is unavailable. Install or repair Microsoft Edge WebView2 Runtime."));
                 return false;
             }
 
@@ -1395,8 +1381,6 @@ namespace FRTeachPendant
                     wb_CGTP_Edge.CoreWebView2.ProcessFailed += (sender, args) =>
                     {
                         webView2Ready = false;
-                        UpdateUI(() => toolTip1.SetToolTip(pnCGTP,
-                            "WebView2 process failed: " + args.Reason));
                     };
                     return true;
                 }
@@ -1409,8 +1393,6 @@ namespace FRTeachPendant
             UpdateUI(() =>
             {
                 wb_CGTP_Edge.Visible = false;
-                toolTip1.SetToolTip(pnCGTP,
-                    "WebView2 could not start. Repair Microsoft Edge WebView2 Runtime and restart FRiPendant.");
             });
             return false;
         }
@@ -1443,7 +1425,7 @@ namespace FRTeachPendant
                 {
                     if (IsDisposed || !IsHandleCreated || isAutoClosing)
                         return;
-                    if (bt_ConnectRobot.Text == "Connect")
+                    if (!robotIsConnected)
                         bt_ConnectRobot_Click(this, EventArgs.Empty);
                 }));
             }
@@ -1540,26 +1522,17 @@ namespace FRTeachPendant
                 FTPClient.FtpClient client = Volatile.Read(ref ftpClient);
                 if (client == null || !client.IsConnected)
                 {
-                    MessageBox.Show("FTP connection is not available.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(PText("MsgFtpUnavailable"), PText("CaptionError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
 
-                string programName = null;
-                string controllerType = await Task.Run(() => RobotChecker.GetRobotVersion(robotIp, ftpPort));
-                if (controllerType == "R-30iA" || controllerType == "R-30iB" || controllerType == "R-30iB Plus")
-                {
-                    programName = await Task.Run(
-                        () => MkWebClient.ReadVar(echoBaseUrl, "*SYSTEM*", "$TP_DEFPROG", "STR").Value);
-                }
-                else if (controllerType == "R-50iA")
-                {
-                    programName = await Task.Run(
-                        () => MkWebClient.ReadVar(echoBaseUrl, "$DID", "$TP_STATUS.SELECTED_PROGRAM", "STR").Value);
-                }
+                // System variables always use the R-30iB (*SYSTEM*) names.
+                string programName = await Task.Run(
+                    () => MkWebClient.ReadVar(echoBaseUrl, "*SYSTEM*", "$TP_DEFPROG", "STR").Value);
 
                 if (string.IsNullOrEmpty(programName))
                 {
-                    MessageBox.Show("Program name not specified:$TP_DEFPROG", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(PText("MsgNoProgramName"), PText("CaptionError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
 
@@ -1601,7 +1574,7 @@ namespace FRTeachPendant
 
                     if (mdbFiles.Count == 0)
                     {
-                        MessageBox.Show($"MDB: File with program name '{programName}' was not found.", "Prompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show(PFormat("MsgProgramNotFound", programName), PText("CaptionPrompt"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                         pbBackup.Visible = false;
                         return;
                     }
@@ -1629,15 +1602,14 @@ namespace FRTeachPendant
                     }
 
                     pbBackup.Visible = false;
-                    MessageBox.Show($"Program '{programName}' Download completed。\n" +
-                        $"Total downloaded: {mdbFiles.Count + mdFilesToDownload.Count} files\n", "Download completed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(PFormat("MsgDownloadDone", programName, mdbFiles.Count + mdFilesToDownload.Count), PText("CaptionDownloadDone"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
             catch (Exception ex)
             {
                 DiagnosticLog.Error(ex, "FTP download failed");
                 UpdateUI(() => pbBackup.Visible = false);
-                MessageBox.Show("Error occurred during download:" + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(PFormat("MsgDownloadError", ex.Message), PText("CaptionError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -1671,7 +1643,7 @@ namespace FRTeachPendant
             FTPClient.FtpClient client = Volatile.Read(ref ftpClient);
             if (client == null || !client.IsConnected)
             {
-                MessageBox.Show("FTP connection is not available.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(PText("MsgFtpUnavailable"), PText("CaptionError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
@@ -1697,23 +1669,16 @@ namespace FRTeachPendant
 
                 string echoBaseUrl = EchoBaseUrl();
                 bool commentsOn = cb_Comment.Checked;
-                string activeRobotType = robotType;
                 DiagnosticLog.BeginOperation("FTP AOA backup to " + backupFolderPath);
 
                 try
                 {
                     // All HTTP and FTP traffic stays on background threads.
+                    // System variables always use the R-30iB (*SYSTEM*) names.
                     await Task.Run(() =>
                     {
-                        if (activeRobotType == "R-30iA" || activeRobotType == "R-30iB" || activeRobotType == "R-30iB Plus")
-                        {
-                            MkWebClient.WriteVar(echoBaseUrl, "*SYSTEM*", "$MNDSP_CMNT", "INT", commentsOn ? "1" : "0");
-                            MkWebClient.WriteVar(echoBaseUrl, "*SYSTEM*", "$UI_CONFIG.$IOSTAT_INST", "INT", commentsOn ? "1" : "0");
-                        }
-                        else if (activeRobotType == "R-50iA")
-                        {
-                            MkWebClient.WriteVar(echoBaseUrl, "$DID", "$PROGRAM_EDIT.COMMENT_DISPLAY_ON_EDIT_SCREEN", "INT", commentsOn ? "1" : "0");
-                        }
+                        MkWebClient.WriteVar(echoBaseUrl, "*SYSTEM*", "$MNDSP_CMNT", "INT", commentsOn ? "1" : "0");
+                        MkWebClient.WriteVar(echoBaseUrl, "*SYSTEM*", "$UI_CONFIG.$IOSTAT_INST", "INT", commentsOn ? "1" : "0");
                         client.ServerPath = "MDB:";
                     });
 
@@ -1781,7 +1746,7 @@ namespace FRTeachPendant
                     UpdateUI(() =>
                     {
                         pbBackup.Visible = false;
-                        MessageBox.Show("Backup completed!", "Prompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show(PText("MsgBackupDone"), PText("CaptionPrompt"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                     });
                 }
                 catch (Exception ex)
@@ -1790,7 +1755,7 @@ namespace FRTeachPendant
                     UpdateUI(() =>
                     {
                         pbBackup.Visible = false;
-                        MessageBox.Show($"An error occurred: {ex.Message}, file: {file_name}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show(PFormat("MsgErrorFile", ex.Message, file_name), PText("CaptionError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                     });
                 }
                 finally
@@ -1807,7 +1772,7 @@ namespace FRTeachPendant
             FTPClient.FtpClient client = Volatile.Read(ref ftpClient);
             if (client == null || !client.IsConnected)
             {
-                MessageBox.Show("FTP connection is not available.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(PText("MsgFtpUnavailable"), PText("CaptionError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
@@ -1825,14 +1790,14 @@ namespace FRTeachPendant
             catch (Exception ex)
             {
                 DiagnosticLog.Warn(ex, "Failed to read TP switch before upload");
-                MessageBox.Show("Unable to read the teach pendant switch state.", "Notify");
+                MessageBox.Show(PText("MsgSwitchUnavailable"), PText("CaptionNotify"));
                 return;
             }
 
             // Check teachPendant on
             if (!tpSwitchOn)
             {
-                MessageBox.Show("Program upload not allowed.\r\n Please turn the teach pendant mode switch to ON.", "Notify");
+                MessageBox.Show(PText("MsgUploadNotAllowed"), PText("CaptionNotify"));
                 return;
             }
 
@@ -1850,19 +1815,19 @@ namespace FRTeachPendant
                 if (Array.IndexOf(allowedExtensions, fileExtension) >= 0)
                     filesToUpload.Add(file);
                 else
-                    MessageBox.Show($"Uploading this file type is not allowed: {fileExtension} (file: {fileName})", "File Type Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(PFormat("MsgFileTypeNotAllowed", fileExtension, fileName), PText("CaptionFileTypeError"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
 
             if (filesToUpload.Count == 0)
             {
-                MessageBox.Show("There are no files allowed to be uploaded!", "Operation Canceled", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(PText("MsgNoAllowedFiles"), PText("CaptionCanceled"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
-            DialogResult result = MessageBox.Show($"Do you want to upload {filesToUpload.Count} files to the FTP server?", "Confirm Upload", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            DialogResult result = MessageBox.Show(PFormat("MsgConfirmUpload", filesToUpload.Count), PText("CaptionConfirmUpload"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (result != DialogResult.Yes)
             {
-                MessageBox.Show("File upload has been canceled!", "Operation Canceled", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(PText("MsgUploadCanceled"), PText("CaptionCanceled"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -1881,15 +1846,15 @@ namespace FRTeachPendant
                 });
 
                 UpdateUI(() => MessageBox.Show(
-                    $"Successfully uploaded {filesToUpload.Count} files to the FTP server!",
-                    "Upload Successful", MessageBoxButtons.OK, MessageBoxIcon.Information));
+                    PFormat("MsgUploadSuccess", filesToUpload.Count),
+                    PText("CaptionUploadSuccess"), MessageBoxButtons.OK, MessageBoxIcon.Information));
             }
             catch (Exception ex)
             {
                 DiagnosticLog.Error(ex, "FTP upload failed");
                 UpdateUI(() => MessageBox.Show(
-                    $"An error occurred while uploading files: {ex.Message}",
-                    "Upload Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
+                    PFormat("MsgUploadError", ex.Message),
+                    PText("CaptionUploadError"), MessageBoxButtons.OK, MessageBoxIcon.Error));
             }
             finally
             {
@@ -1914,8 +1879,7 @@ namespace FRTeachPendant
         #region Help Window
         private void bt_help_Click(object sender, EventArgs e)
         {
-            Help help = new Help();
-            help.Show();
+            HelpLauncher.Open();
         }
         #endregion
 
@@ -2195,7 +2159,7 @@ namespace FRTeachPendant
             pnKeyboard.Enabled = false;
             SetFunctionKeysEnabled(false);
             this.AllowDrop = false;
-            bt_ConnectRobot.Text = "Connect";
+            bt_ConnectRobot.Text = PText("BtConnect");
             bt_ConnectRobot.BackColor = Color.White;
             lb_HostName.Text = "";
 

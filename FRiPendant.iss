@@ -1,5 +1,5 @@
 #define MyAppName "FRiPendant"
-#define MyAppVersion "2026.12.09"
+#define MyAppVersion "2026.12.25"
 #define MyAppPublisher "Zhao,Mengkang"
 #define MyAppExeName "FRiPendant.exe"
 
@@ -67,21 +67,22 @@ english.WebView2Failed=WebView2 Runtime installation failed. Error code:
 english.WebView2VerifyFail=WebView2 Runtime installation completed but could not be verified.
 
 [Dirs]
-; The device library (devices.xml) is stored next to the executable in {app}\bin.
-; Grant write access so a standard user can persist configuration at runtime.
+; The merged configuration (config.xml: language + device library) is stored
+; next to the executable in {app}\bin. Grant write access so a standard user
+; can persist configuration at runtime.
 Name: "{app}"; Permissions: users-modify
 
 [Files]
-; Main application files. The generated devices.xml is excluded here and
+; Main application files. The generated config.xml is excluded here and
 ; installed from the default template below on every run.
 Source: "FRTeachPendant\bin\Release\*"; \
-  Excludes: "devices.xml,robot_ip.txt,diagnostic.log"; \
+  Excludes: "config.xml,devices.xml,robot_ip.txt,diagnostic.log"; \
   DestDir: "{app}\bin"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Default empty device library. Installed only when no devices.xml exists so
-; upgrades and repairs preserve the user's current device configuration.
-Source: "Config\devices.xml"; \
+; Default configuration (language + empty device library). Installed only when
+; no config.xml exists so upgrades and repairs preserve the user's settings.
+Source: "Config\config.xml"; \
   DestDir: "{app}\bin"; \
   Flags: onlyifdoesntexist
 
@@ -1228,9 +1229,10 @@ begin
 end;
 
 
-{ Removes obsolete/runtime files before installation. devices.xml is
-  deliberately preserved: upgrades and repairs must keep the existing device
-  library, and the default empty file is installed only when it is missing. }
+{ Removes obsolete/runtime files before installation. config.xml is
+  deliberately preserved: upgrades and repairs must keep the existing language
+  setting and device library, and the default file is installed only when it is
+  missing. }
 procedure CleanupObsoleteAndRuntimeFiles();
 var
   LegacyIpPath: String;
@@ -1251,6 +1253,51 @@ begin
   LegacyWebViewLogPath := ExpandConstant('{localappdata}\FRTeachPendant\webview2.log');
   if FileExists(LegacyWebViewLogPath) then
     DeleteFile(LegacyWebViewLogPath);
+end;
+
+
+{ Maps loopback and common private controller subnets to Trusted Sites
+  (Zone 2), matching the verified working configuration on the reference PC.
+  Zone 2's default settings already allow the FANUC ECHO ActiveX controls, so
+  Zones/Lockdown_Zones and the IE information-bar settings are left untouched.
+  Written once during install/repair and never restored on exit or uninstall;
+  HKCU requires no elevation and is scoped to the installing user.
+
+  IE Range entries are literal host/IP prefixes (not CIDR or wildcards),
+  so e.g. '192.168.' covers every 192.168.x.x controller. }
+procedure ConfigureIeActiveXZones();
+var
+  RangePrefixes: array[0..18] of String;
+  RangeIdx: Integer;
+  RangesRoot, SubKey: String;
+begin
+  RangesRoot := 'Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Ranges';
+  RangePrefixes[0] := '127.0.0.1';   { Local virtual controller (FRVRC) }
+  RangePrefixes[1] := '10.';         { 10.0.0.0/8 }
+  RangePrefixes[2] := '172.16.';
+  RangePrefixes[3] := '172.17.';
+  RangePrefixes[4] := '172.18.';
+  RangePrefixes[5] := '172.19.';
+  RangePrefixes[6] := '172.20.';
+  RangePrefixes[7] := '172.21.';
+  RangePrefixes[8] := '172.22.';
+  RangePrefixes[9] := '172.23.';
+  RangePrefixes[10] := '172.24.';
+  RangePrefixes[11] := '172.25.';
+  RangePrefixes[12] := '172.26.';
+  RangePrefixes[13] := '172.27.';
+  RangePrefixes[14] := '172.28.';
+  RangePrefixes[15] := '172.29.';
+  RangePrefixes[16] := '172.30.';
+  RangePrefixes[17] := '172.31.';    { 172.16.0.0/12 }
+  RangePrefixes[18] := '192.168.';   { 192.168.0.0/16 }
+
+  for RangeIdx := 0 to 18 do
+  begin
+    SubKey := RangesRoot + '\Range' + IntToStr(RangeIdx + 1);
+    RegWriteStringValue(HKEY_CURRENT_USER, SubKey, ':Range', RangePrefixes[RangeIdx]);
+    RegWriteDWordValue(HKEY_CURRENT_USER, SubKey, 'http', 2);
+  end;
 end;
 
 
@@ -1329,6 +1376,9 @@ begin
   { Refresh firewall rules. Deleting first guarantees one rule per target
     even after repeated installs or repairs. }
   EnsureFirewallRules();
+
+  { Configure IE ActiveX settings for the embedded FANUC ECHO frame. }
+  ConfigureIeActiveXZones();
 
   WizardForm.StatusLabel.Caption :=
     CustomMessage('CleaningUp');

@@ -116,6 +116,14 @@ namespace FRTeachPendant
         private int geometryRetries;
         private string pendingUrl;
         private int preNavigateChecks;
+        private int contentReadyChecks;
+        private bool contentReadySignaled;
+
+        /// <summary>
+        /// Raised once the delayed ECHO navigation has finished loading (or a
+        /// short timeout elapsed), so the host can remove its loading cover.
+        /// </summary>
+        public event EventHandler ContentReady;
 
         public bool IsRunning { get { return comObject != null && hwnd != IntPtr.Zero; } }
         public IntPtr Handle { get { return hwnd; } }
@@ -149,24 +157,40 @@ namespace FRTeachPendant
 
                 // Configure chrome while the frame is still invisible so COM
                 // property setters cannot re-show the top-level IE window.
-                // Position off-screen before Visible=true so even an asynchronous
-                // IE frame show never flashes on the desktop.
+                // Keep Visible=false throughout COM setup: setting Visible=true
+                // makes IE create a top-level 640x480 IEFrame that IE itself
+                // asynchronously repositions to (0,0) before our ShowWindow(SW_HIDE)
+                // runs, producing a visible white flash on the desktop.
                 ie.AddressBar = false;
                 ie.MenuBar = false;
                 ie.StatusBar = false;
                 ie.ToolBar = 0;
-                // Zone policies are enabled by IeActiveXSettings.Apply() on
-                // startup; Silent suppresses any remaining ActiveX security
-                // prompts so the ECHO page loads without user interaction.
+                // Silent suppresses ActiveX security prompts so the ECHO page
+                // loads without user interaction and without modifying system
+                // Internet Explorer security zone policies.
                 ie.Silent = true;
                 try { ie.RegisterAsDropTarget = false; }
                 catch { }
+                ie.Visible = false;
                 ie.Left = -32000;
                 ie.Top = -32000;
                 ie.Width = 640;
                 ie.Height = 480;
-                ie.Visible = true;
-                IntPtr newHwnd = new IntPtr((int)ie.HWND);
+                IntPtr newHwnd = GetBrowserHwnd(ie);
+                if (newHwnd == IntPtr.Zero)
+                {
+                    // Some IE builds delay frame creation until the first
+                    // navigation; about:blank creates it without touching ECHO.
+                    try { ie.Navigate2("about:blank"); }
+                    catch { }
+                    newHwnd = GetBrowserHwnd(ie);
+                }
+                if (newHwnd == IntPtr.Zero)
+                {
+                    // Last-resort fallback for builds with no HWND while hidden.
+                    ie.Visible = true;
+                    newHwnd = GetBrowserHwnd(ie);
+                }
                 if (newHwnd == IntPtr.Zero)
                     throw new InvalidOperationException("Internet Explorer did not provide a window handle.");
 
@@ -184,8 +208,11 @@ namespace FRTeachPendant
                 try
                 {
                     SetParent(hwnd, host.Handle);
+                    // Keep WS_VISIBLE off until ResizeToHost() has placed the
+                    // child; otherwise the blank about:blank frame paints once
+                    // at (0,0) of the host before being moved into position.
                     SetWindowLong(hwnd, GWL_STYLE,
-                        WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN);
+                        WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN);
                     try { DragAcceptFiles(hwnd, false); }
                     catch { }
 
@@ -226,6 +253,27 @@ namespace FRTeachPendant
             }
         }
 
+        /// <summary>
+        /// Reads the browser's top-level HWND, allowing a short window for IE
+        /// to finish creating the frame asynchronously without making it visible.
+        /// </summary>
+        private static IntPtr GetBrowserHwnd(dynamic ie)
+        {
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    IntPtr h = new IntPtr((int)ie.HWND);
+                    if (h != IntPtr.Zero)
+                        return h;
+                }
+                catch { }
+                if (attempt < 9)
+                    Thread.Sleep(20);
+            }
+            return IntPtr.Zero;
+        }
+
         public void Navigate(string url)
         {
             if (!IsRunning || string.IsNullOrEmpty(url))
@@ -242,6 +290,8 @@ namespace FRTeachPendant
                 ResizeToHost();
                 dynamic ie = comObject;
                 ie.Navigate2(url);
+                contentReadyChecks = 0;
+                contentReadySignaled = false;
                 StartGeometrySync();
             }
             catch (Exception ex)
@@ -404,8 +454,10 @@ namespace FRTeachPendant
             try
             {
                 StopGeometrySync();
-                geometryRetries = 16;
+                geometryRetries = 48;
                 preNavigateChecks = 0;
+                contentReadyChecks = 0;
+                contentReadySignaled = false;
                 System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
                 timer.Interval = 250;
                 timer.Tick += delegate(object sender, EventArgs e)
@@ -442,7 +494,34 @@ namespace FRTeachPendant
                         return;
                     }
 
-                    if (--geometryRetries <= 0)
+                    if (!contentReadySignaled)
+                    {
+                        bool loaded = false;
+                        try
+                        {
+                            dynamic ie = comObject;
+                            loaded = !ie.Busy && ie.ReadyState == 4;
+                        }
+                        catch { }
+                        contentReadyChecks++;
+                        // ECHO pages can remain "busy" due to long-lived streams;
+                        // a 5s cap guarantees the cover is never stuck.
+                        if (loaded || contentReadyChecks >= 20)
+                        {
+                            contentReadySignaled = true;
+                            try
+                            {
+                                EventHandler handler = ContentReady;
+                                if (handler != null)
+                                    handler(this, EventArgs.Empty);
+                            }
+                            catch { }
+                            DiagnosticLog.Info(
+                                "IE ECHO content ready: " + (loaded ? "document complete" : "timeout"));
+                        }
+                    }
+
+                    if (contentReadySignaled && --geometryRetries <= 0)
                         StopGeometrySync();
                 };
                 geometryTimer = timer;
@@ -490,6 +569,13 @@ namespace FRTeachPendant
             processId = 0;
             pendingUrl = null;
             StopGeometrySync();
+            try
+            {
+                EventHandler handler = ContentReady;
+                if (handler != null)
+                    handler(this, EventArgs.Empty);
+            }
+            catch { }
 
             if (ie != null)
             {

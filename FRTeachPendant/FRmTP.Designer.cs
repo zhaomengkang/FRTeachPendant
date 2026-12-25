@@ -1,4 +1,4 @@
-namespace FRTeachPendant
+﻿namespace FRTeachPendant
 {
     partial class mainForm
     {
@@ -238,7 +238,6 @@ namespace FRTeachPendant
             this.cb_bfSelect.Size = new System.Drawing.Size(63, 17);
             this.cb_bfSelect.TabIndex = 82;
             this.cb_bfSelect.Text = "ExitUI";
-            this.toolTip1.SetToolTip(this.cb_bfSelect, resources.GetString("cb_bfSelect.ToolTip"));
             this.cb_bfSelect.UseVisualStyleBackColor = true;
             // 
             // bt_UploadArea
@@ -252,7 +251,6 @@ namespace FRTeachPendant
             this.bt_UploadArea.Size = new System.Drawing.Size(150, 42);
             this.bt_UploadArea.TabIndex = 114;
             this.bt_UploadArea.Text = "UpLoad Area";
-            this.toolTip1.SetToolTip(this.bt_UploadArea, resources.GetString("bt_UploadArea.ToolTip"));
             this.bt_UploadArea.UseVisualStyleBackColor = false;
             this.bt_UploadArea.DragDrop += new System.Windows.Forms.DragEventHandler(this.bt_UploadArea_DragDrop);
             this.bt_UploadArea.DragEnter += new System.Windows.Forms.DragEventHandler(this.bt_UploadArea_DragEnter);
@@ -266,8 +264,6 @@ namespace FRTeachPendant
             this.bt_download.Size = new System.Drawing.Size(55, 35);
             this.bt_download.TabIndex = 113;
             this.bt_download.Text = "DownLoad";
-            this.toolTip1.SetToolTip(this.bt_download, "Download the currently selected program ($TP_DEFPROG).\r\nNote: System macros are e" +
-        "xcluded.");
             this.bt_download.UseVisualStyleBackColor = true;
             this.bt_download.Click += new System.EventHandler(this.bt_download_Click);
             // 
@@ -283,18 +279,18 @@ namespace FRTeachPendant
             this.cb_Comment.Size = new System.Drawing.Size(87, 17);
             this.cb_Comment.TabIndex = 81;
             this.cb_Comment.Text = "CommentEnb";
-            this.toolTip1.SetToolTip(this.cb_Comment, "Export the LS program with register and I/O comments.");
             this.cb_Comment.UseVisualStyleBackColor = true;
             // 
             // lb_HostName
             // 
             this.lb_HostName.AutoSize = true;
             this.lb_HostName.Font = new System.Drawing.Font("宋体", 6.6F);
-            this.lb_HostName.Location = new System.Drawing.Point(320, 5);
+            this.lb_HostName.Location = new System.Drawing.Point(12, 5);
             this.lb_HostName.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             this.lb_HostName.Name = "lb_HostName";
             this.lb_HostName.Size = new System.Drawing.Size(0, 11);
             this.lb_HostName.TabIndex = 83;
+            this.lb_HostName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // pnCGTP
             // 
@@ -429,7 +425,7 @@ namespace FRTeachPendant
             // 
             // bt_KeyBoard
             // 
-            this.bt_KeyBoard.Font = new System.Drawing.Font("宋体", 8F);
+            this.bt_KeyBoard.Font = new System.Drawing.Font("宋体", 6.6F);
             this.bt_KeyBoard.Location = new System.Drawing.Point(2, 129);
             this.bt_KeyBoard.Margin = new System.Windows.Forms.Padding(2);
             this.bt_KeyBoard.Name = "bt_KeyBoard";
@@ -1043,7 +1039,7 @@ namespace FRTeachPendant
             this.MinimumSize = new System.Drawing.Size(700, 550);
             this.Name = "mainForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "TeachPendantV26.12.09";
+            this.Text = "TeachPendantV26.12.25";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.mainForm_FormClosing);
             this.Load += new System.EventHandler(this.mainForm_Load);
             this.pnCGTP.ResumeLayout(false);

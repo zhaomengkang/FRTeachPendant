@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8">
+			<meta name="viewport" content="width=device-width, initial-scale=1.0">
+			<title>软件使用帮助文档</title>
+			<style>
+					:root {
+					--primary: #2563eb;
+					--primary-light: #eff6ff;
+					--primary-dark: #1d4ed8;
+					--text: #1f2937;
+					--text-secondary: #6b7280;
+					--border: #e5e7eb;
+					--bg: #f9fafb;
+					--sidebar-bg: #ffffff;
+					--sidebar-width: 260px;
+					--radius: 8px;
+					--shadow: 0 1px 3px rgba(0,0,0,0.1);
+					}
+
+					* { margin: 0; padding: 0; box-sizing: border-box; }
+
+					body {
+					font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+					background: var(--bg);
+					color: var(--text);
+					line-height: 1.6;
+					display: flex;
+					min-height: 100vh;
+					}
+
+					/* Sidebar */
+					.sidebar {
+					width: var(--sidebar-width);
+					background: var(--sidebar-bg);
+					border-right: 1px solid var(--border);
+					padding: 24px 0;
+					position: fixed;
+					height: 100vh;
+					overflow-y: auto;
+					z-index: 100;
+					transition: transform 0.3s ease;
+					}
+
+					.sidebar-brand {
+					padding: 0 24px 20px;
+					font-size: 18px;
+					font-weight: 700;
+					color: var(--primary);
+					border-bottom: 1px solid var(--border);
+					margin-bottom: 16px;
+					}
+
+					.sidebar-nav {
+					list-style: none;
+					padding: 0 12px;
+					}
+
+					.sidebar-nav li {
+					margin-bottom: 4px;
+					}
+
+					.sidebar-nav a {
+					display: flex;
+					align-items: center;
+					gap: 10px;
+					padding: 10px 14px;
+					border-radius: var(--radius);
+					color: var(--text-secondary);
+					text-decoration: none;
+					font-size: 14px;
+					font-weight: 500;
+					transition: all 0.2s;
+					}
+
+					.sidebar-nav a:hover,
+					.sidebar-nav a.active {
+					background: var(--primary-light);
+					color: var(--primary);
+					}
+
+					.sidebar-nav a .icon {
+					width: 20px;
+					text-align: center;
+					font-size: 15px;
+					}
+
+					.sidebar-footer {
+					padding: 16px 24px;
+					font-size: 12px;
+					color: var(--text-secondary);
+					border-top: 1px solid var(--border);
+					margin-top: 20px;
+					}
+
+					/* Main */
+					.main {
+					margin-left: var(--sidebar-width);
+					flex: 1;
+					min-width: 0;
+					}
+
+					.topbar {
+					background: #fff;
+					border-bottom: 1px solid var(--border);
+					padding: 12px 32px;
+					display: flex;
+					justify-content: flex-end;
+					align-items: center;
+					position: sticky;
+					top: 0;
+					z-index: 50;
+					}
+
+					.container {
+					max-width: 800px;
+					margin: 0 auto;
+					padding: 40px 32px;
+					}
+
+					h1 {
+					font-size: 32px;
+					font-weight: 700;
+					margin-bottom: 8px;
+					letter-spacing: -0.5px;
+					}
+
+					.subtitle {
+					color: var(--text-secondary);
+					font-size: 15px;
+					margin-bottom: 28px;
+					}
+
+					section {
+					margin-bottom: 40px;
+					scroll-margin-top: 80px;
+					}
+
+					section#project {
+					margin-top: 4px;
+					margin-bottom: 32px;
+					}
+
+					h2 {
+					font-size: 13px;
+					font-weight: 600;
+					text-transform: uppercase;
+					letter-spacing: 0.8px;
+					color: var(--text-secondary);
+					margin-bottom: 16px;
+					padding-bottom: 8px;
+					border-bottom: 1px solid var(--border);
+					}
+
+					.meta-grid {
+					display: grid;
+					grid-template-columns: 120px 1fr;
+					gap: 12px 16px;
+					font-size: 14px;
+					}
+
+					.meta-grid dt { color: var(--text-secondary); }
+					.meta-grid dd { color: var(--text); }
+
+					.link-row {
+					display: flex;
+					align-items: flex-start;
+					gap: 12px;
+					flex-wrap: wrap;
+					margin-bottom: 12px;
+					}
+
+					.download-link {
+					display: flex;
+					flex-direction: column;
+					gap: 4px;
+					min-width: 280px;
+					padding: 12px 14px;
+					border-radius: 10px;
+					background: #fff;
+					border: 1px solid var(--border);
+					box-shadow: var(--shadow);
+					color: var(--primary);
+					text-decoration: none;
+					transition: all 0.2s ease;
+					}
+
+					.download-link:hover {
+					text-decoration: none;
+					border-color: var(--primary);
+					box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+					}
+
+					.download-link .link-title {
+					font-weight: 700;
+					font-size: 14px;
+					}
+
+					.download-link .link-url {
+					color: var(--text-secondary);
+					font-size: 12.5px;
+					word-break: break-all;
+					}
+
+					.link-url {
+					color: var(--text-secondary);
+					font-size: 12.5px;
+					word-break: break-all;
+					user-select: text;
+					cursor: text;
+					}
+
+					.badge {
+					display: inline-block;
+					padding: 2px 10px;
+					border-radius: 100px;
+					font-size: 12px;
+					font-weight: 600;
+					background: var(--primary-light);
+					color: var(--primary);
+					}
+
+					.instructions-list {
+					list-style: none;
+					display: grid;
+					gap: 18px;
+					}
+
+					.instructions-list > li {
+					position: relative;
+					padding: 18px 18px 18px 54px;
+					margin: 0;
+					background: #fff;
+					border: 1px solid var(--border);
+					border-radius: var(--radius);
+					box-shadow: var(--shadow);
+					}
+
+					.instructions-list > li::before {
+					content: "✦";
+					position: absolute;
+					left: 18px;
+					top: 18px;
+					width: 28px;
+					height: 28px;
+					border-radius: 50%;
+					background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+					color: #fff;
+					font-size: 13px;
+					font-weight: 700;
+					display: flex;
+					align-items: center;
+					justify-content: center;
+					}
+
+					.item-title {
+					font-size: 16px;
+					font-weight: 600;
+					margin-bottom: 8px;
+					padding-top: 2px;
+					}
+
+					.item-body {
+					font-size: 14px;
+					color: var(--text-secondary);
+					}
+
+					.item-body strong { color: var(--text); }
+
+					.item-body ul, .item-body ol {
+					margin: 8px 0 8px 18px;
+					}
+
+					.item-body li { margin-bottom: 4px; }
+
+					code {
+					font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+					font-size: 12.5px;
+					background: #f3f4f6;
+					padding: 1px 5px;
+					border-radius: 4px;
+					color: #db2777;
+					}
+
+					.callout {
+					background: var(--primary-light);
+					border-left: 3px solid var(--primary);
+					padding: 10px 14px;
+					border-radius: 0 var(--radius) var(--radius) 0;
+					margin-top: 10px;
+					font-size: 13px;
+					color: var(--text);
+					}
+
+					.callout-warn {
+					background: #fffbeb;
+					border-left-color: #f59e0b;
+					}
+
+					/* License */
+					.plain-box {
+					background: transparent;
+					border: none;
+					border-radius: 0;
+					box-shadow: none;
+					padding: 0;
+					overflow: visible;
+					display: flex;
+					justify-content: center;
+				}
+
+					.plain-text {
+					width: fit-content;
+					min-height: 320px;
+					height: auto;
+					display: block;
+					margin: 0;
+					resize: none;
+					font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+					font-size: 13px;
+					line-height: 1.7;
+					color: var(--text);
+					background: transparent;
+					border: none;
+					border-radius: 0;
+					text-align: left;
+					white-space: pre;
+				}
+
+					/* Mobile */
+					.mobile-toggle {
+					display: none;
+					position: fixed;
+					top: 16px;
+					left: 16px;
+					z-index: 200;
+					width: 40px;
+					height: 40px;
+					border-radius: 8px;
+					background: #fff;
+					border: 1px solid var(--border);
+					align-items: center;
+					justify-content: center;
+					font-size: 20px;
+					cursor: pointer;
+					box-shadow: var(--shadow);
+					}
+
+					@media (max-width: 900px) {
+					.sidebar {
+					transform: translateX(-100%);
+					}
+					.sidebar.open {
+					transform: translateX(0);
+					}
+					.main {
+					margin-left: 0;
+					}
+					.mobile-toggle {
+					display: flex;
+					}
+					.topbar {
+					padding-left: 60px;
+					}
+					}
+
+					@media (max-width: 640px) {
+					.container {
+					padding: 28px 16px;
+					}
+					.meta-grid {
+					grid-template-columns: 1fr;
+					}
+					.download-link {
+					min-width: 100%;
+					}
+					}
+							</style>
+		</head>
+<body>
+		<button class="mobile-toggle" onclick="document.querySelector('.sidebar').classList.toggle('open')">☰</button>
+
+		<!-- Sidebar -->
+		<aside class="sidebar">
+			<div class="sidebar-brand">📘 帮助文档</div>
+			<ul class="sidebar-nav">
+				<li>
+					<a href="#version" class="active"><span class="icon">📋</span><span class="nav-text">版本信息</span>
+					</a>
+				</li>
+				<li>
+					<a href="#download"><span class="icon">☁️</span><span class="nav-text">软件更新</span>
+					</a>
+				</li>
+				<li>
+					<a href="#instructions"><span class="icon">📖</span><span class="nav-text">使用说明</span>
+					</a>
+				</li>
+				<li>
+					<a href="#errors"><span class="icon">⚠️</span><span class="nav-text">错误与解决措施</span>
+					</a>
+				</li>
+				<li>
+					<a href="#license"><span class="icon">⚖️</span><span class="nav-text">许可证</span>
+					</a>
+				</li>
+			</ul>
+			<div class="sidebar-footer">
+				<span>© 2026 赵梦康</span>
+			</div>
+		</aside>
+
+		<!-- Main Content -->
+		<div class="main">
+						<div class="topbar">
+				<div class="lang-switch">
+					<button class="" onclick="location.href='help.html'">English</button>
+					<button class="active" >中文</button>
+				</div>
+			</div>
+
+<div class="container">
+                <h1>软件使用帮助文档</h1>
+                <p class="subtitle">版本 V2026.12.25 · 作者：赵梦康</p>
+
+				<section id="version">
+					<h2>版本信息</h2>
+					<dl class="meta-grid">
+                <dt>软件版本</dt>
+                <dd>V2026.12.25</dd>
+						<dt>作者</dt>
+						<dd>赵梦康</dd>
+						<dt>微信</dt>
+						<dd>Mengk_964210817</dd>
+						<dt>QQ</dt>
+						<dd>964210817</dd>
+						<dt>邮箱</dt>
+						<dd>
+							<a href="mailto:zhaomengkang@hotmail.com" style="color: var(--primary); text-decoration: none;">zhaomengkang@hotmail.com</a>
+						</dd>
+						<dt>GitHub</dt>
+						<dd>
+							<a href="https://github.com/zhaomengkang" target="_blank" style="color: var(--primary); text-decoration: none;">zhaomengkang (赵梦康)</a>
+						</dd>
+					</dl>
+				</section>
+
+				<section id="download">
+					<h2>软件更新</h2>
+					<div class="link-row">
+						<div class="download-link">
+							<a href="https://github.com/zhaomengkang/FRTeachPendant/releases" target="_blank">GitHub 发布页</a>
+							<span class="link-url">https://github.com/zhaomengkang/FRTeachPendant/releases</span>
+						</div>
+					</div>
+
+					<section id="project">
+						<h2>开源项目地址</h2>
+						<div class="link-row">
+							<div class="download-link">
+								<a href="https://github.com/zhaomengkang/FRTeachPendant" target="_blank">
+									<span class="link-title">zhaomengkang/FRTeachPendant: Fanuc Robot Remote TeachPendant</span>
+								</a>
+								<span class="link-url">https://github.com/zhaomengkang/FRTeachPendant</span>
+							</div>
+						</div>
+					</section>
+				</section>
+
+				<section id="instructions">
+					<h2>使用说明</h2>
+					<ol class="instructions-list">
+						<li>
+							<div class="item-title">软件依赖</div>
+							<div class="item-body">
+								<p>iPendant 控件依赖文件：</p>
+								<ul>
+									<li>
+										<code>fripendant.ocx</code>
+									</li>
+									<li>
+										<code>frinppwnd.dll</code>
+									</li>
+								</ul>
+								<p>VC 运行库：</p>
+								<ul>
+									<li>Microsoft Visual C++ 2008 Redistributable (X86)</li>
+									<li>Microsoft Visual C++ 2013 Redistributable (X86)</li>
+									<li>Microsoft Visual C++ 2015-2022 Redistributable (X86)</li>
+								</ul>
+								<p>机器人选项：</p>
+								<ul>
+									<li>R632 - KAREL</li>
+								</ul>
+							</div>
+						</li>
+						<li>
+							<div class="item-title">Password Protection</div>
+							<div class="item-body">若启用了密码保护，连接时需输入具有 <strong>INSTALL</strong> 权限级别的用户名和密码。</div>
+						</li>
+						<li>
+							<div class="item-title">File Upload</div>
+							<div class="item-body">
+								<span>将文件（PC / VR / TP / LS）拖放至<strong>&quot;上传区域&quot;</strong>即可上传至控制器。</span>
+								<div class="callout callout-warn">执行此操作时，示教器开关必须处于 <strong>ON 模式</strong>。</div>
+							</div>
+						</li>
+					</ol>
+				</section>
+
+				<section id="errors">
+					<h2>错误与解决措施</h2>
+					<ol class="instructions-list">
+						<li>
+							<div class="item-title">401 (Unauthorized)</div>
+							<div class="item-body">KAREL 资源需要手动解锁。示教器中进入 MENU - 设置 - 主机通讯 - HTTP，找到 KAREL，并将资源进行解锁。</div>
+						</li>
+						<li>
+							<div class="item-title">请确认机器人控制器安装了 R632 选项</div>
+							<div class="item-body">请确认机器人控制器安装了 R632 选项，部分版本在未安装此选项时将无法加载 PC 程序。</div>
+						</li>
+						<li>
+							<div class="item-title">低分辨率显示问题</div>
+							<div class="item-body">分辨率过低可能导致示教器画面无法正常显示。请确保使用较高分辨率，并将显示缩放设置为 <strong>100%</strong>。</div>
+						</li>
+						<li>
+							<div class="item-title">连接显示 - 控制器正在注册</div>
+							<div class="item-body">
+								<p>如遇此问题，请依次尝试：</p>
+								<ol>
+									<li>不要通过网络交换机连接，直接将 PC 连接到机器人控制器。</li>
+									<li>本地防火墙可能阻止了连接，请暂时关闭防火墙。</li>
+									<li>屏幕分辨率可能过低，请调整为合适的分辨率。</li>
+									<li>安装过程中本应用无法自动添加到“允许应用通过防火墙”，请手动添加。</li>
+									<li>Microsoft Visual C++ 2008 / 2013 / 2015-2022 (X86) 可能已被卸载，请重新安装本工具。</li>
+									<li><code>fripendant.ocx</code> 或 <code>frinppwnd.dll</code> 可能已被删除，请重新安装本工具。</li>
+								</ol>
+							</div>
+						</li>
+					</ol>
+				</section>
+
+				<section id="license">
+					<h2>许可证</h2>
+					<div class="plain-box">
+						<pre class="plain-text">
+┌──────────────────────────────────────────────────────────────┐
+│                    FRTeachPendant                            │
+│                    Author: Zhao Mengkang                     │
+│              Email: zhaomengkang@hotmail.com                 │
+│           GitHub: https://github.com/zhaomengkang/           │
+└──────────────────────────────────────────────────────────────┘
+
+Copyright (c) 2025-2026 Zhao Mengkang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+						</pre>
+					</div>
+				</section>
+			</div>
+		</div>
+
+			</body>
+</html>

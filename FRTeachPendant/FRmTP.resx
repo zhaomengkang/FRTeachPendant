@@ -126,20 +126,6 @@
   <metadata name="toolTip1.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
     <value>840, 15</value>
   </metadata>
-  <data name="cb_bfSelect.ToolTip" xml:space="preserve">
-    <value>If an unsupported screen is opened and the application crashes, please check this option.
-This will reset the active screen to the Program List screen (SELECT).
-
-Currently known screens that may cause crashes:
-1. 4D graphics display.
-2. Bus configuration screens that require WinCE support, such as PROFINET.
-3. Keyboard View.</value>
-  </data>
-  <data name="bt_UploadArea.ToolTip" xml:space="preserve">
-    <value>Drag program files to this area to upload them to the controller.
-Only LS, TP, PC, and VR file types are supported.
-Note: KAREL programs and VR variables must be compatible with the target controller version.</value>
-  </data>
   <metadata name="$this.TrayHeight" type="System.Int32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">
     <value>54</value>
   </metadata>

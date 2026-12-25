@@ -79,93 +79,19 @@ namespace FRTeachPendant
         public const string RootFolderId = "__ALL__";
         public const string UnassignedFolderId = "__UNASSIGNED__";
 
-        private static readonly string DataDirectory = AppDomain.CurrentDomain.BaseDirectory;
-
-        private static readonly string LegacyDataFilePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FRTeachPendant",
-            "devices.xml");
-
         public static string DataFilePath
         {
-            get { return Path.Combine(DataDirectory, "devices.xml"); }
-        }
-
-        private static void MigrateLegacyDataFile()
-        {
-            try
-            {
-                if (!File.Exists(DataFilePath) && File.Exists(LegacyDataFilePath))
-                    File.Copy(LegacyDataFilePath, DataFilePath, false);
-            }
-            catch (Exception ex)
-            {
-                // Migration failure must not prevent the application from starting.
-                DiagnosticLog.Warn(ex, "Failed to migrate legacy devices.xml");
-            }
+            get { return ConfigStore.ConfigFilePath; }
         }
 
         public static DeviceLibraryData Load()
         {
-            MigrateLegacyDataFile();
-
-            DeviceLibraryData data = null;
-            try
-            {
-                if (File.Exists(DataFilePath))
-                {
-                    XmlSerializer serializer = new XmlSerializer(typeof(DeviceLibraryData));
-                    using (FileStream stream = new FileStream(DataFilePath, FileMode.Open, FileAccess.Read))
-                    {
-                        data = serializer.Deserialize(stream) as DeviceLibraryData;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                DiagnosticLog.Warn(ex, "Failed to load devices.xml; using empty device library");
-                data = null;
-            }
-
-            if (data == null)
-                data = new DeviceLibraryData();
-
-            if (data.Folders == null)
-                data.Folders = new List<DeviceFolder>();
-            if (data.Devices == null)
-                data.Devices = new List<DeviceEntry>();
-
-            EnsureDefaultFolders(data);
-            foreach (DeviceEntry device in data.Devices)
-            {
-                device.Model = "Auto";
-                if (device.EchoPort <= 0 || device.EchoPort > 65535)
-                    device.EchoPort = 80;
-                if (device.FtpPort <= 0 || device.FtpPort > 65535)
-                    device.FtpPort = 21;
-            }
-            return data;
+            return ConfigStore.Load();
         }
 
         public static void Save(DeviceLibraryData data)
         {
-            if (data == null)
-                return;
-
-            try
-            {
-                Directory.CreateDirectory(DataDirectory);
-                XmlSerializer serializer = new XmlSerializer(typeof(DeviceLibraryData));
-                using (FileStream stream = new FileStream(DataFilePath, FileMode.Create, FileAccess.Write))
-                {
-                    serializer.Serialize(stream, data);
-                }
-            }
-            catch (Exception ex)
-            {
-                // Persistence failures must not block the device manager UI.
-                DiagnosticLog.Warn(ex, "Failed to save devices.xml");
-            }
+            ConfigStore.Save(data);
         }
 
         public static string NewId()
@@ -173,7 +99,7 @@ namespace FRTeachPendant
             return Guid.NewGuid().ToString("N");
         }
 
-        private static void EnsureDefaultFolders(DeviceLibraryData data)
+        internal static void EnsureDefaultFolders(DeviceLibraryData data)
         {
             if (!Exists(data, UnassignedFolderId))
             {

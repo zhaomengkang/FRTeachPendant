@@ -1,0 +1,410 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Title" xml:space="preserve">
+    <value>FRiPendant Device Manager</value>
+  </data>
+  <data name="Folders" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="AllDevices" xml:space="preserve">
+    <value>All devices</value>
+  </data>
+  <data name="Unassigned" xml:space="preserve">
+    <value>Unassigned</value>
+  </data>
+  <data name="NewFolder" xml:space="preserve">
+    <value>New folder</value>
+  </data>
+  <data name="AddSubfolder" xml:space="preserve">
+    <value>Add subfolder</value>
+  </data>
+  <data name="AddDeviceHere" xml:space="preserve">
+    <value>Add device here</value>
+  </data>
+  <data name="Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="RenameFolder" xml:space="preserve">
+    <value>Rename folder</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="FolderName" xml:space="preserve">
+    <value>Folder name:</value>
+  </data>
+  <data name="FolderExists" xml:space="preserve">
+    <value>A folder with this name already exists at this level.</value>
+  </data>
+  <data name="DeleteFolder" xml:space="preserve">
+    <value>Delete folder '{0}'?</value>
+  </data>
+  <data name="MoveToUnassigned" xml:space="preserve">
+    <value>{0} device(s) will be moved to Unassigned.</value>
+  </data>
+  <data name="AddDevice" xml:space="preserve">
+    <value>Add device</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="EditDevice" xml:space="preserve">
+    <value>Edit device</value>
+  </data>
+  <data name="DeleteDevice" xml:space="preserve">
+    <value>Delete device</value>
+  </data>
+  <data name="DeleteDeviceQ" xml:space="preserve">
+    <value>Delete device '{0}'?</value>
+  </data>
+  <data name="Refresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="SearchHint" xml:space="preserve">
+    <value>Search name / IP / user</value>
+  </data>
+  <data name="Status" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="IpAddress" xml:space="preserve">
+    <value>IP address</value>
+  </data>
+  <data name="User" xml:space="preserve">
+    <value>User</value>
+  </data>
+  <data name="Password" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="EchoPort" xml:space="preserve">
+    <value>Echo port</value>
+  </data>
+  <data name="FtpPort" xml:space="preserve">
+    <value>FTP port</value>
+  </data>
+  <data name="Online" xml:space="preserve">
+    <value>● Online</value>
+  </data>
+  <data name="Offline" xml:space="preserve">
+    <value>● Offline</value>
+  </data>
+  <data name="OpenPendant" xml:space="preserve">
+    <value>Open teach pendant screen</value>
+  </data>
+  <data name="DeviceOffline" xml:space="preserve">
+    <value>Device is offline. Check the network and wait for the automatic status refresh.</value>
+  </data>
+  <data name="IeLimitTitle" xml:space="preserve">
+    <value>IE Frame Connection Limit Reached</value>
+  </data>
+  <data name="IeLimitMessage" xml:space="preserve">
+    <value>A maximum of 2 IE teach pendant windows can be connected at the same time.
+Please close one of the open IE teach pendant windows before opening a new one.</value>
+  </data>
+  <data name="OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="NameRequired" xml:space="preserve">
+    <value>Device name is required.</value>
+  </data>
+  <data name="IpRequired" xml:space="preserve">
+    <value>IP address is required.</value>
+  </data>
+  <data name="DuplicateDevice" xml:space="preserve">
+    <value>A device with the same IP address, echo port and FTP port already exists.</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="LanguageEnglish" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="LanguageChinese" xml:space="preserve">
+    <value>中文</value>
+  </data>
+  <data name="Help" xml:space="preserve">
+    <value>Help</value>
+  </data>
+  <data name="HelpTitle" xml:space="preserve">
+    <value>Help</value>
+  </data>
+  <data name="TipsTitle" xml:space="preserve">
+    <value>Mengk Tips</value>
+  </data>
+  <data name="TipRobotIp" xml:space="preserve">
+    <value>Enter the IP address of the robot controller.</value>
+  </data>
+  <data name="TipConnectRobot" xml:space="preserve">
+    <value>Connect to the robot controller</value>
+  </data>
+  <data name="TipKeyShow" xml:space="preserve">
+    <value>Show/Hide the teach pendant keyboard</value>
+  </data>
+  <data name="TipTopMost" xml:space="preserve">
+    <value>Keep the window always on top</value>
+  </data>
+  <data name="TipBackup" xml:space="preserve">
+    <value>Back up robot files to a local folder</value>
+  </data>
+  <data name="TipKeyBoard" xml:space="preserve">
+    <value>Send a string to the robot controller</value>
+  </data>
+  <data name="TipName" xml:space="preserve">
+    <value>Administrator username for password-protected functions (level: INSTALL)</value>
+  </data>
+  <data name="TipPassword" xml:space="preserve">
+    <value>Administrator password for password-protected functions</value>
+  </data>
+  <data name="TipHelp" xml:space="preserve">
+    <value>Something went wrong? Click here for help</value>
+  </data>
+  <data name="TipExitUi" xml:space="preserve">
+    <value>If an unsupported screen is opened and the application crashes, please check this option.
+This will reset the active screen to the Program List screen (SELECT).
+
+Currently known screens that may cause crashes:
+1. 4D graphics display.
+2. Bus configuration screens that require WinCE support, such as PROFINET.
+3. Keyboard View.</value>
+  </data>
+  <data name="TipUploadArea" xml:space="preserve">
+    <value>Drag program files to this area to upload them to the controller.
+Only LS, TP, PC, and VR file types are supported.
+Note: KAREL programs and VR variables must be compatible with the target controller version.</value>
+  </data>
+  <data name="TipDownload" xml:space="preserve">
+    <value>Download the currently selected program ($TP_DEFPROG).
+Note: System macros are excluded.</value>
+  </data>
+  <data name="TipComment" xml:space="preserve">
+    <value>Export the LS program with register and I/O comments.</value>
+  </data>
+  <data name="TipIeFailed" xml:space="preserve">
+    <value>A dedicated Internet Explorer instance could not be started.</value>
+  </data>
+  <data name="PendantTitle" xml:space="preserve">
+    <value>TeachPendantV26.12.25</value>
+  </data>
+  <data name="PendantDeviceTitle" xml:space="preserve">
+    <value>TeachPendant - {0} ({1})</value>
+  </data>
+  <data name="LabUser" xml:space="preserve">
+    <value>USER:</value>
+  </data>
+  <data name="LabPwd" xml:space="preserve">
+    <value>PWD:</value>
+  </data>
+  <data name="BtConnect" xml:space="preserve">
+    <value>Connect</value>
+  </data>
+  <data name="BtConnecting" xml:space="preserve">
+    <value>Connecting</value>
+  </data>
+  <data name="BtDisconnect" xml:space="preserve">
+    <value>Disconnect</value>
+  </data>
+  <data name="CbExitUi" xml:space="preserve">
+    <value>ExitUI</value>
+  </data>
+  <data name="BtUploadArea" xml:space="preserve">
+    <value>UpLoad Area</value>
+  </data>
+  <data name="BtDownload" xml:space="preserve">
+    <value>DownLoad</value>
+  </data>
+  <data name="CbComment" xml:space="preserve">
+    <value>CommentEnb</value>
+  </data>
+  <data name="GbFtpUtilities" xml:space="preserve">
+    <value>FTP Utilities</value>
+  </data>
+  <data name="BtBackup" xml:space="preserve">
+    <value>Backup</value>
+  </data>
+  <data name="BtKeyBoard" xml:space="preserve">
+    <value>KeyBoard</value>
+  </data>
+  <data name="LabHostName" xml:space="preserve">
+    <value>HostName: {0}</value>
+  </data>
+  <data name="MsgInvalidIp" xml:space="preserve">
+    <value>ERROR: iP Address invalid.
+ Response: {0}</value>
+  </data>
+  <data name="MsgPingFailed" xml:space="preserve">
+    <value>ERROR: Ping failed</value>
+  </data>
+  <data name="MsgUnsupportedController" xml:space="preserve">
+    <value>Not the FANUC R-30iA,R-30iB,R-30iB Plus,R-50iA  Controller.
+</value>
+  </data>
+  <data name="MsgKarelLoadError" xml:space="preserve">
+    <value>Karel Program Load Error
+</value>
+  </data>
+  <data name="Msg401" xml:space="preserve">
+    <value>401 Unauthorized: Please unlock KAREL resources on the teach pendant://nMENU - SETUP - HostComm - HTTP</value>
+  </data>
+  <data name="Msg402" xml:space="preserve">
+    <value>402 Payment Required: HTTP access requires payment or license</value>
+  </data>
+  <data name="Msg403" xml:space="preserve">
+    <value>403 Forbidden: Please unlock KAREL resources on the teach pendant://nMENU - SETUP - HostComm - HTTP</value>
+  </data>
+  <data name="MsgHttpError" xml:space="preserve">
+    <value>HTTP access blocked or an error occurred. Please check network and controller settings.</value>
+  </data>
+  <data name="MsgHttpUnlock" xml:space="preserve">
+    <value>401(Unauthorized) error occurs during connection, go to MENU &gt; Settings &gt; Host Communication &gt; HTTP to unlock KAREL resources.</value>
+  </data>
+  <data name="MsgErrorPrefix" xml:space="preserve">
+    <value>ERROR: {0}</value>
+  </data>
+  <data name="CaptionAuth" xml:space="preserve">
+    <value>Authorization Required</value>
+  </data>
+  <data name="CaptionPayment" xml:space="preserve">
+    <value>Payment Required</value>
+  </data>
+  <data name="CaptionForbidden" xml:space="preserve">
+    <value>Forbidden</value>
+  </data>
+  <data name="CaptionError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="CaptionPrompt" xml:space="preserve">
+    <value>Prompt</value>
+  </data>
+  <data name="CaptionNotify" xml:space="preserve">
+    <value>Notify</value>
+  </data>
+  <data name="MsgFtpUnavailable" xml:space="preserve">
+    <value>FTP connection is not available.</value>
+  </data>
+  <data name="MsgNoProgramName" xml:space="preserve">
+    <value>Program name not specified:$TP_DEFPROG</value>
+  </data>
+  <data name="MsgProgramNotFound" xml:space="preserve">
+    <value>MDB: File with program name '{0}' was not found.</value>
+  </data>
+  <data name="MsgDownloadDone" xml:space="preserve">
+    <value>Program '{0}' Download completed。
+Total downloaded: {1} files
+</value>
+  </data>
+  <data name="CaptionDownloadDone" xml:space="preserve">
+    <value>Download completed</value>
+  </data>
+  <data name="MsgUploadSuccess" xml:space="preserve">
+    <value>Successfully uploaded {0} files to the FTP server!</value>
+  </data>
+  <data name="CaptionUploadSuccess" xml:space="preserve">
+    <value>Upload Successful</value>
+  </data>
+  <data name="MsgUploadError" xml:space="preserve">
+    <value>An error occurred while uploading files: {0}</value>
+  </data>
+  <data name="CaptionUploadError" xml:space="preserve">
+    <value>Upload Error</value>
+  </data>
+  <data name="MsgDownloadError" xml:space="preserve">
+    <value>Error occurred during download:{0}</value>
+  </data>
+  <data name="MsgBackupDone" xml:space="preserve">
+    <value>Backup completed!</value>
+  </data>
+  <data name="MsgErrorFile" xml:space="preserve">
+    <value>An error occurred: {0}, file: {1}</value>
+  </data>
+  <data name="MsgSwitchUnavailable" xml:space="preserve">
+    <value>Unable to read the teach pendant switch state.</value>
+  </data>
+  <data name="MsgUploadNotAllowed" xml:space="preserve">
+    <value>Program upload not allowed.
+ Please turn the teach pendant mode switch to ON.</value>
+  </data>
+  <data name="MsgFileTypeNotAllowed" xml:space="preserve">
+    <value>Uploading this file type is not allowed: {0} (file: {1})</value>
+  </data>
+  <data name="CaptionFileTypeError" xml:space="preserve">
+    <value>File Type Error</value>
+  </data>
+  <data name="MsgNoAllowedFiles" xml:space="preserve">
+    <value>There are no files allowed to be uploaded!</value>
+  </data>
+  <data name="CaptionCanceled" xml:space="preserve">
+    <value>Operation Canceled</value>
+  </data>
+  <data name="MsgConfirmUpload" xml:space="preserve">
+    <value>Do you want to upload {0} files to the FTP server?</value>
+  </data>
+  <data name="CaptionConfirmUpload" xml:space="preserve">
+    <value>Confirm Upload</value>
+  </data>
+  <data name="MsgUploadCanceled" xml:space="preserve">
+    <value>File upload has been canceled!</value>
+  </data>
+</root>

@@ -48,9 +48,14 @@ namespace FRTeachPendant
             // startup failures are captured in the current session file.
             DiagnosticLog.Initialize();
             DiagnosticLog.Info("Application starting");
+
+            // Load config.xml (language preference + device library) before any
+            // UI is created, and select the matching satellite resource DLL.
+            ConfigStore.Load();
+            Thread.CurrentThread.CurrentUICulture = ResourceText.CurrentCulture;
+
             CleanupStaleWebView2Profiles();
             CleanupOrphanedIeFrames();
-            IeActiveXSettings.Apply();
             WheelInputGuard.Install();
 
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -81,7 +86,6 @@ namespace FRTeachPendant
             finally
             {
                 WheelInputGuard.Uninstall();
-                IeActiveXSettings.Restore();
                 HangMonitor.Stop();
                 DiagnosticLog.Info("Application shutdown");
                 DiagnosticLog.Flush();
@@ -287,7 +291,7 @@ namespace FRTeachPendant
 
             MessageBox.Show(
                 "FANUC UIF 控件注册不完整。" + Environment.NewLine +
-                "请重新运行 FRiPendantInstallV2026.12.09.exe，在选择界面中点击 Repair/修复。" + Environment.NewLine +
+                "请重新运行 FRiPendantInstallV2026.12.25.exe，在选择界面中点击 Repair/修复。" + Environment.NewLine +
                 "程序仍会启动，但示教器画面可能无法显示。",
                 "FRiPendant",
                 MessageBoxButtons.OK,

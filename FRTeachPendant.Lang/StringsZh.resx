@@ -1,0 +1,412 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Title" xml:space="preserve">
+    <value>FRiPendant 设备管理器</value>
+  </data>
+  <data name="Folders" xml:space="preserve">
+    <value>文件夹</value>
+  </data>
+  <data name="AllDevices" xml:space="preserve">
+    <value>全部设备</value>
+  </data>
+  <data name="Unassigned" xml:space="preserve">
+    <value>未分配</value>
+  </data>
+  <data name="NewFolder" xml:space="preserve">
+    <value>新建文件夹</value>
+  </data>
+  <data name="AddSubfolder" xml:space="preserve">
+    <value>添加子文件夹</value>
+  </data>
+  <data name="AddDeviceHere" xml:space="preserve">
+    <value>在此添加设备</value>
+  </data>
+  <data name="Rename" xml:space="preserve">
+    <value>重命名</value>
+  </data>
+  <data name="RenameFolder" xml:space="preserve">
+    <value>重命名文件夹</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="FolderName" xml:space="preserve">
+    <value>文件夹名称：</value>
+  </data>
+  <data name="FolderExists" xml:space="preserve">
+    <value>此层级已存在同名文件夹。</value>
+  </data>
+  <data name="DeleteFolder" xml:space="preserve">
+    <value>删除文件夹“{0}”？</value>
+  </data>
+  <data name="MoveToUnassigned" xml:space="preserve">
+    <value>{0} 台设备将移至“未分配”。</value>
+  </data>
+  <data name="AddDevice" xml:space="preserve">
+    <value>添加设备</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="EditDevice" xml:space="preserve">
+    <value>编辑设备</value>
+  </data>
+  <data name="DeleteDevice" xml:space="preserve">
+    <value>删除设备</value>
+  </data>
+  <data name="DeleteDeviceQ" xml:space="preserve">
+    <value>删除设备“{0}”？</value>
+  </data>
+  <data name="Refresh" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="SearchHint" xml:space="preserve">
+    <value>搜索名称 / IP / 用户</value>
+  </data>
+  <data name="Status" xml:space="preserve">
+    <value>状态</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="IpAddress" xml:space="preserve">
+    <value>IP 地址</value>
+  </data>
+  <data name="User" xml:space="preserve">
+    <value>用户</value>
+  </data>
+  <data name="Password" xml:space="preserve">
+    <value>密码</value>
+  </data>
+  <data name="EchoPort" xml:space="preserve">
+    <value>ECHO 端口</value>
+  </data>
+  <data name="FtpPort" xml:space="preserve">
+    <value>FTP 端口</value>
+  </data>
+  <data name="Online" xml:space="preserve">
+    <value>● 在线</value>
+  </data>
+  <data name="Offline" xml:space="preserve">
+    <value>● 离线</value>
+  </data>
+  <data name="OpenPendant" xml:space="preserve">
+    <value>打开示教器画面</value>
+  </data>
+  <data name="DeviceOffline" xml:space="preserve">
+    <value>设备离线。请检查网络并等待自动状态刷新。</value>
+  </data>
+  <data name="IeLimitTitle" xml:space="preserve">
+    <value>已到达 IE 窗口连接上限</value>
+  </data>
+  <data name="IeLimitMessage" xml:space="preserve">
+    <value>最多只能同时连接 2 个 IE 示教器窗口。
+请先关闭一个已打开的 IE 示教器窗口，再打开新的窗口。</value>
+  </data>
+  <data name="OK" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="NameRequired" xml:space="preserve">
+    <value>必须填写设备名称。</value>
+  </data>
+  <data name="IpRequired" xml:space="preserve">
+    <value>必须填写 IP 地址。</value>
+  </data>
+  <data name="DuplicateDevice" xml:space="preserve">
+    <value>已存在相同 IP 地址、ECHO 端口和 FTP 端口的设备。</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>语言</value>
+  </data>
+  <data name="LanguageEnglish" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="LanguageChinese" xml:space="preserve">
+    <value>中文</value>
+  </data>
+  <data name="Help" xml:space="preserve">
+    <value>帮助</value>
+  </data>
+  <data name="HelpTitle" xml:space="preserve">
+    <value>帮助</value>
+  </data>
+  <data name="TipsTitle" xml:space="preserve">
+    <value>Mengk 提示</value>
+  </data>
+  <data name="TipRobotIp" xml:space="preserve">
+    <value>请输入机器人控制器的 IP 地址。</value>
+  </data>
+  <data name="TipConnectRobot" xml:space="preserve">
+    <value>连接到机器人控制器</value>
+  </data>
+  <data name="TipKeyShow" xml:space="preserve">
+    <value>显示/隐藏示教器键盘</value>
+  </data>
+  <data name="TipTopMost" xml:space="preserve">
+    <value>窗口始终置顶</value>
+  </data>
+  <data name="TipBackup" xml:space="preserve">
+    <value>将机器人文件备份到本地文件夹</value>
+  </data>
+  <data name="TipKeyBoard" xml:space="preserve">
+    <value>向机器人控制器发送字符串</value>
+  </data>
+  <data name="TipName" xml:space="preserve">
+    <value>受密码保护功能的管理员用户名（级别：INSTALL）</value>
+  </data>
+  <data name="TipPassword" xml:space="preserve">
+    <value>受密码保护功能的管理员密码</value>
+  </data>
+  <data name="TipHelp" xml:space="preserve">
+    <value>遇到问题？点击此处查看帮助</value>
+  </data>
+  <data name="TipExitUi" xml:space="preserve">
+    <value>如果打开了不支持的画面并导致程序崩溃，请勾选此选项。
+勾选后会将当前画面重置为程序列表画面（SELECT）。
+
+目前已知可能导致崩溃的画面：
+1. 4D 图形显示。
+2. 需要 WinCE 支持的总线配置画面，例如 PROFINET。
+3. Keyboard View 画面。</value>
+  </data>
+  <data name="TipUploadArea" xml:space="preserve">
+    <value>将程序文件拖放到此区域以上传到控制器。
+仅支持 LS、TP、PC 和 VR 文件类型。
+注意：KAREL 程序与 VR 变量必须与目标控制器版本兼容。</value>
+  </data>
+  <data name="TipDownload" xml:space="preserve">
+    <value>下载当前选中的程序（$TP_DEFPROG）。
+注意：不包含系统宏。</value>
+  </data>
+  <data name="TipComment" xml:space="preserve">
+    <value>导出 LS 程序时包含寄存器与 I/O 注释。</value>
+  </data>
+  <data name="TipIeFailed" xml:space="preserve">
+    <value>无法启动独立的 Internet Explorer 实例。</value>
+  </data>
+  <data name="PendantTitle" xml:space="preserve">
+    <value>示教器V26.12.25</value>
+  </data>
+  <data name="PendantDeviceTitle" xml:space="preserve">
+    <value>示教器 - {0} ({1})</value>
+  </data>
+  <data name="LabUser" xml:space="preserve">
+    <value>用户：</value>
+  </data>
+  <data name="LabPwd" xml:space="preserve">
+    <value>密码：</value>
+  </data>
+  <data name="BtConnect" xml:space="preserve">
+    <value>连接</value>
+  </data>
+  <data name="BtConnecting" xml:space="preserve">
+    <value>连接中</value>
+  </data>
+  <data name="BtDisconnect" xml:space="preserve">
+    <value>断开</value>
+  </data>
+  <data name="CbExitUi" xml:space="preserve">
+    <value>退出画面重置</value>
+  </data>
+  <data name="BtUploadArea" xml:space="preserve">
+    <value>上传区域</value>
+  </data>
+  <data name="BtDownload" xml:space="preserve">
+    <value>下载</value>
+  </data>
+  <data name="CbComment" xml:space="preserve">
+    <value>注释使能</value>
+  </data>
+  <data name="GbFtpUtilities" xml:space="preserve">
+    <value>FTP 工具</value>
+  </data>
+  <data name="BtBackup" xml:space="preserve">
+    <value>备份</value>
+  </data>
+  <data name="BtKeyBoard" xml:space="preserve">
+    <value>字符串发送</value>
+  </data>
+  <data name="LabHostName" xml:space="preserve">
+    <value>主机名：{0}</value>
+  </data>
+  <data name="MsgInvalidIp" xml:space="preserve">
+    <value>错误：IP 地址无效。
+ 响应：{0}</value>
+  </data>
+  <data name="MsgPingFailed" xml:space="preserve">
+    <value>错误：Ping 失败</value>
+  </data>
+  <data name="MsgUnsupportedController" xml:space="preserve">
+    <value>不是受支持的 FANUC R-30iA / R-30iB / R-30iB Plus / R-50iA 控制器。
+</value>
+  </data>
+  <data name="MsgKarelLoadError" xml:space="preserve">
+    <value>KAREL 程序加载错误
+</value>
+  </data>
+  <data name="Msg401" xml:space="preserve">
+    <value>401 未授权：请在示教器上解锁 KAREL 资源：
+MENU - SETUP - HostComm - HTTP</value>
+  </data>
+  <data name="Msg402" xml:space="preserve">
+    <value>402 需要授权：HTTP 访问需要付费或许可证</value>
+  </data>
+  <data name="Msg403" xml:space="preserve">
+    <value>403 禁止访问：请在示教器上解锁 KAREL 资源：
+MENU - SETUP - HostComm - HTTP</value>
+  </data>
+  <data name="MsgHttpError" xml:space="preserve">
+    <value>HTTP 访问被阻止或发生错误。请检查网络和控制器设置。</value>
+  </data>
+  <data name="MsgHttpUnlock" xml:space="preserve">
+    <value>连接时发生 401（未授权）错误，请前往 MENU &gt; Settings &gt; Host Communication &gt; HTTP 解锁 KAREL 资源。</value>
+  </data>
+  <data name="MsgErrorPrefix" xml:space="preserve">
+    <value>错误：{0}</value>
+  </data>
+  <data name="CaptionAuth" xml:space="preserve">
+    <value>需要授权</value>
+  </data>
+  <data name="CaptionPayment" xml:space="preserve">
+    <value>需要授权许可</value>
+  </data>
+  <data name="CaptionForbidden" xml:space="preserve">
+    <value>禁止访问</value>
+  </data>
+  <data name="CaptionError" xml:space="preserve">
+    <value>错误</value>
+  </data>
+  <data name="CaptionPrompt" xml:space="preserve">
+    <value>提示</value>
+  </data>
+  <data name="CaptionNotify" xml:space="preserve">
+    <value>通知</value>
+  </data>
+  <data name="MsgFtpUnavailable" xml:space="preserve">
+    <value>FTP 连接不可用。</value>
+  </data>
+  <data name="MsgNoProgramName" xml:space="preserve">
+    <value>未指定程序名：$TP_DEFPROG</value>
+  </data>
+  <data name="MsgProgramNotFound" xml:space="preserve">
+    <value>MDB：未找到程序名为“{0}”的文件。</value>
+  </data>
+  <data name="MsgDownloadDone" xml:space="preserve">
+    <value>程序“{0}”下载完成。
+共下载：{1} 个文件
+</value>
+  </data>
+  <data name="CaptionDownloadDone" xml:space="preserve">
+    <value>下载完成</value>
+  </data>
+  <data name="MsgUploadSuccess" xml:space="preserve">
+    <value>已成功上传 {0} 个文件到 FTP 服务器！</value>
+  </data>
+  <data name="CaptionUploadSuccess" xml:space="preserve">
+    <value>上传成功</value>
+  </data>
+  <data name="MsgUploadError" xml:space="preserve">
+    <value>上传文件时发生错误：{0}</value>
+  </data>
+  <data name="CaptionUploadError" xml:space="preserve">
+    <value>上传错误</value>
+  </data>
+  <data name="MsgDownloadError" xml:space="preserve">
+    <value>下载过程中发生错误：{0}</value>
+  </data>
+  <data name="MsgBackupDone" xml:space="preserve">
+    <value>备份完成！</value>
+  </data>
+  <data name="MsgErrorFile" xml:space="preserve">
+    <value>发生错误：{0}，文件：{1}</value>
+  </data>
+  <data name="MsgSwitchUnavailable" xml:space="preserve">
+    <value>无法读取示教器开关状态。</value>
+  </data>
+  <data name="MsgUploadNotAllowed" xml:space="preserve">
+    <value>不允许上传程序。
+ 请将示教器模式开关转到 ON。</value>
+  </data>
+  <data name="MsgFileTypeNotAllowed" xml:space="preserve">
+    <value>不允许上传此文件类型：{0}（文件：{1}）</value>
+  </data>
+  <data name="CaptionFileTypeError" xml:space="preserve">
+    <value>文件类型错误</value>
+  </data>
+  <data name="MsgNoAllowedFiles" xml:space="preserve">
+    <value>没有允许上传的文件！</value>
+  </data>
+  <data name="CaptionCanceled" xml:space="preserve">
+    <value>操作已取消</value>
+  </data>
+  <data name="MsgConfirmUpload" xml:space="preserve">
+    <value>是否要将 {0} 个文件上传到 FTP 服务器？</value>
+  </data>
+  <data name="CaptionConfirmUpload" xml:space="preserve">
+    <value>确认上传</value>
+  </data>
+  <data name="MsgUploadCanceled" xml:space="preserve">
+    <value>文件上传已取消！</value>
+  </data>
+</root>

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -121,6 +121,10 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="DeviceLibrary.cs" />
+    <Compile Include="ConfigStore.cs" />
+    <Compile Include="ResourceText.cs" />
+    <Compile Include="PendantTips.cs" />
+    <Compile Include="PendantLocalization.cs" />
     <Compile Include="DeviceManagerForm.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -131,7 +135,6 @@
     <Compile Include="IeBrowserHost.cs" />
     <Compile Include="HangMonitor.cs" />
     <Compile Include="WheelInputGuard.cs" />
-    <Compile Include="IeActiveXSettings.cs" />
     <Compile Include="RobotChecker.cs" />
     <Compile Include="InputDialog.cs">
       <SubType>Form</SubType>
@@ -144,12 +147,7 @@
     </Compile>
     <Compile Include="FRUploadPC.cs" />
     <Compile Include="FTPclient.cs" />
-    <Compile Include="Help.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Help.Designer.cs">
-      <DependentUpon>Help.cs</DependentUpon>
-    </Compile>
+    <Compile Include="Help.cs" />
     <Compile Include="MkWebClient.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
@@ -158,9 +156,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="FRmTP.resx">
       <DependentUpon>FRmTP.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Help.resx">
-      <DependentUpon>Help.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
@@ -186,6 +181,9 @@
   <ItemGroup>
     <Content Include="App.config" />
     <None Include="res\Helper\help.html">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Include="res\Helper\helpch.html">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>
@@ -471,6 +469,12 @@
       <ProductName>.NET Framework 3.5 SP1</ProductName>
       <Install>false</Install>
     </BootstrapperPackage>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FRTeachPendant.Lang\FRTeachPendant.Lang.csproj">
+      <Project>{9F6C1B42-8E3A-4D71-B2C5-7A0E4D9F31A8}</Project>
+      <Name>FRTeachPendant.Lang</Name>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <PropertyGroup>

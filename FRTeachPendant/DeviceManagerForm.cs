@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -13,7 +13,12 @@ namespace FRTeachPendant
     public partial class DeviceManagerForm : Form
     {
         private const int StatusColumnIndex = 0;
-        private const string SearchHint = "Search name / IP / user";
+        private static string SearchHint { get { return ResourceText.Get("SearchHint"); } }
+
+        private readonly Label folderCaption = new Label();
+        private readonly Panel topBar = new Panel();
+        private readonly ComboBox languageCombo = new ComboBox();
+        private bool applyingLanguage;
 
         private readonly TreeView tvFolders = new TreeView();
         private readonly DataGridView dgvDevices = new DataGridView();
@@ -57,7 +62,6 @@ namespace FRTeachPendant
 
         public DeviceManagerForm()
         {
-            Text = "FRiPendant Device Manager V26.12.09";
             Icon = LoadAppIcon();
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(980, 640);
@@ -68,9 +72,11 @@ namespace FRTeachPendant
             library = DeviceStore.Load();
             DiagnosticLog.Info(
                 "Device manager initialized with " + library.Devices.Count +
-                " device(s) from " + DeviceStore.DataFilePath);
+                " device(s) from " + ConfigStore.ConfigFilePath +
+                "; language=" + ConfigStore.GetLanguagePreference());
 
             BuildUi();
+            ApplyLanguage();
             BuildFolderTree();
             RefreshDeviceList();
 
@@ -96,23 +102,19 @@ namespace FRTeachPendant
             left.Padding = new Padding(6, 6, 6, 6);
             left.BackColor = Color.FromArgb(243, 246, 250);
 
-            Label folderCaption = new Label
-            {
-                Text = "Folders",
-                Dock = DockStyle.Top,
-                Height = 28,
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(52, 64, 84),
-                TextAlign = ContentAlignment.MiddleLeft
-            };
+            folderCaption.Dock = DockStyle.Top;
+            folderCaption.Height = 28;
+            folderCaption.Font = UiFont(9F, FontStyle.Bold);
+            folderCaption.ForeColor = Color.FromArgb(52, 64, 84);
+            folderCaption.TextAlign = ContentAlignment.MiddleLeft;
 
             Panel folderButtons = new Panel();
             folderButtons.Dock = DockStyle.Top;
             folderButtons.Height = 36;
             folderButtons.BackColor = left.BackColor;
-            btAddFolder.Text = "New folder";
-            btRenameFolder.Text = "Rename";
-            btDeleteFolder.Text = "Delete";
+            btAddFolder.Text = ResourceText.Get("NewFolder");
+            btRenameFolder.Text = ResourceText.Get("Rename");
+            btDeleteFolder.Text = ResourceText.Get("Delete");
             PlaceButton(btAddFolder, folderButtons, 0, 76);
             PlaceButton(btRenameFolder, folderButtons, 1, 76);
             PlaceButton(btDeleteFolder, folderButtons, 2, 76);
@@ -131,7 +133,7 @@ namespace FRTeachPendant
             tvFolders.BorderStyle = BorderStyle.None;
             tvFolders.BackColor = left.BackColor;
             tvFolders.ForeColor = Color.FromArgb(38, 50, 56);
-            tvFolders.Font = new Font("Segoe UI", 9F);
+            tvFolders.Font = UiFont();
             tvFolders.LineColor = Color.FromArgb(214, 223, 234);
             tvFolders.ImageList = folderImages;
             tvFolders.ItemHeight = 24;
@@ -148,11 +150,11 @@ namespace FRTeachPendant
             left.Controls.Add(folderButtons);
             left.Controls.Add(folderCaption);
 
-            folderMenu.Items.Add("Add subfolder", null, (s, e) => AddFolder(GetSelectedFolderId()));
-            folderMenu.Items.Add("Add device here", null, (s, e) => AddDevice());
+            folderMenu.Items.Add(ResourceText.Get("AddSubfolder"), null, (s, e) => AddFolder(GetSelectedFolderId()));
+            folderMenu.Items.Add(ResourceText.Get("AddDeviceHere"), null, (s, e) => AddDevice());
             folderMenu.Items.Add(new ToolStripSeparator());
-            folderMenu.Items.Add("Rename", null, (s, e) => RenameFolder());
-            folderMenu.Items.Add("Delete", null, (s, e) => DeleteFolder());
+            folderMenu.Items.Add(ResourceText.Get("Rename"), null, (s, e) => RenameFolder());
+            folderMenu.Items.Add(ResourceText.Get("Delete"), null, (s, e) => DeleteFolder());
 
             Panel right = new Panel();
             right.Dock = DockStyle.Fill;
@@ -163,10 +165,10 @@ namespace FRTeachPendant
             toolbar.Dock = DockStyle.Top;
             toolbar.Height = 42;
             toolbar.BackColor = right.BackColor;
-            btAddDevice.Text = "Add device";
-            btEditDevice.Text = "Edit";
-            btDeleteDevice.Text = "Delete";
-            btRefreshStatus.Text = "Refresh";
+            btAddDevice.Text = ResourceText.Get("AddDevice");
+            btEditDevice.Text = ResourceText.Get("Edit");
+            btDeleteDevice.Text = ResourceText.Get("Delete");
+            btRefreshStatus.Text = ResourceText.Get("Refresh");
             PlaceButton(btAddDevice, toolbar, 0, 78);
             PlaceButton(btEditDevice, toolbar, 1, 78);
             PlaceButton(btDeleteDevice, toolbar, 2, 78);
@@ -185,7 +187,7 @@ namespace FRTeachPendant
             // width. Uses a grey hint until the user types.
             tbSearch.Text = SearchHint;
             tbSearch.ForeColor = Color.FromArgb(140, 150, 165);
-            tbSearch.Font = new Font("Segoe UI", 9F);
+            tbSearch.Font = UiFont();
             tbSearch.BorderStyle = BorderStyle.FixedSingle;
             tbSearch.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             int searchX = 6 + 4 * (78 + 6);
@@ -220,22 +222,22 @@ namespace FRTeachPendant
             dgvDevices.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(250, 251, 253);
             dgvDevices.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(243, 246, 250);
             dgvDevices.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(74, 85, 104);
-            dgvDevices.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            dgvDevices.ColumnHeadersDefaultCellStyle.Font = UiFont(9F, FontStyle.Bold);
             dgvDevices.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(243, 246, 250);
             dgvDevices.ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.FromArgb(74, 85, 104);
             dgvDevices.ColumnHeadersDefaultCellStyle.Padding = new Padding(8, 0, 4, 0);
             dgvDevices.MouseDown += DgvDevices_MouseDown;
             dgvDevices.ContextMenuStrip = deviceMenu;
 
-            AddTextColumn("Status", 96);
-            AddTextColumn("Name", 170);
-            AddTextColumn("IP address", 130);
-            AddTextColumn("User", 100);
+            AddTextColumn(ResourceText.Get("Status"), 96);
+            AddTextColumn(ResourceText.Get("Name"), 170);
+            AddTextColumn(ResourceText.Get("IpAddress"), 130);
+            AddTextColumn(ResourceText.Get("User"), 100);
 
-            deviceMenu.Items.Add("Open teach pendant screen", null, (s, e) => OpenSelectedDevice());
+            deviceMenu.Items.Add(ResourceText.Get("OpenPendant"), null, (s, e) => OpenSelectedDevice());
             deviceMenu.Items.Add(new ToolStripSeparator());
-            deviceMenu.Items.Add("Edit device", null, (s, e) => EditSelectedDevice());
-            deviceMenu.Items.Add("Delete device", null, (s, e) => DeleteSelectedDevice());
+            deviceMenu.Items.Add(ResourceText.Get("EditDevice"), null, (s, e) => EditSelectedDevice());
+            deviceMenu.Items.Add(ResourceText.Get("DeleteDevice"), null, (s, e) => DeleteSelectedDevice());
 
             right.Controls.Add(dgvDevices);
             right.Controls.Add(toolbar);
@@ -247,9 +249,121 @@ namespace FRTeachPendant
                 BackColor = Color.FromArgb(217, 225, 234)
             };
 
+            BuildTopBar();
+
             Controls.Add(right);
             Controls.Add(divider);
             Controls.Add(left);
+            Controls.Add(topBar);
+        }
+
+        private void BuildTopBar()
+        {
+            topBar.Dock = DockStyle.Top;
+            topBar.Height = 34;
+            topBar.Padding = new Padding(6, 4, 6, 4);
+            topBar.BackColor = Color.FromArgb(247, 249, 252);
+
+            languageCombo.Dock = DockStyle.Right;
+            languageCombo.Width = 96;
+            languageCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+            languageCombo.FlatStyle = FlatStyle.Flat;
+            languageCombo.Font = UiFont();
+            languageCombo.Items.AddRange(new object[] { string.Empty, string.Empty });
+            languageCombo.SelectedIndexChanged += LanguageCombo_SelectedIndexChanged;
+            topBar.Controls.Add(languageCombo);
+        }
+
+        private void LanguageCombo_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (applyingLanguage || languageCombo.SelectedIndex < 0)
+                return;
+            string[] codes = { ConfigStore.LanguageEnglish, ConfigStore.LanguageChinese };
+            SetLanguage(codes[languageCombo.SelectedIndex]);
+        }
+
+        private void SetLanguage(string preference)
+        {
+            ConfigStore.SetLanguagePreference(preference);
+            System.Threading.Thread.CurrentThread.CurrentUICulture = ResourceText.CurrentCulture;
+            ApplyLanguage();
+            BuildFolderTree();
+            RefreshDeviceList();
+            foreach (mainForm pendant in openPendantForms)
+            {
+                try
+                {
+                    if (pendant != null && !pendant.IsDisposed)
+                        pendant.ApplyLanguage();
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Warn(ex, "Failed to refresh pendant tips for language change");
+                }
+            }
+        }
+
+        internal static Font UiFont(float size = 9F, FontStyle style = FontStyle.Regular)
+        {
+            string family = ConfigStore.GetLanguageCode() == ConfigStore.LanguageChinese
+                ? "Microsoft YaHei"
+                : "Segoe UI";
+            return new Font(family, size, style);
+        }
+
+        /// <summary>
+        /// Refreshes every manager string in place after a language change.
+        /// </summary>
+        private void ApplyLanguage()
+        {
+            Text = ResourceText.Get("Title") + " V26.12.25";
+            Font = UiFont();
+
+            foreach (Control control in Controls)
+                control.Font = UiFont();
+
+            folderCaption.Text = ResourceText.Get("Folders");
+            folderCaption.Font = UiFont(9F, FontStyle.Bold);
+            btAddFolder.Text = ResourceText.Get("NewFolder");
+            btRenameFolder.Text = ResourceText.Get("Rename");
+            btDeleteFolder.Text = ResourceText.Get("Delete");
+            btAddDevice.Text = ResourceText.Get("AddDevice");
+            btEditDevice.Text = ResourceText.Get("Edit");
+            btDeleteDevice.Text = ResourceText.Get("Delete");
+            btRefreshStatus.Text = ResourceText.Get("Refresh");
+
+            if (searchHintActive)
+                tbSearch.Text = SearchHint;
+            tbSearch.Font = UiFont();
+
+            folderMenu.Items[0].Text = ResourceText.Get("AddSubfolder");
+            folderMenu.Items[1].Text = ResourceText.Get("AddDeviceHere");
+            folderMenu.Items[3].Text = ResourceText.Get("Rename");
+            folderMenu.Items[4].Text = ResourceText.Get("Delete");
+
+            deviceMenu.Items[0].Text = ResourceText.Get("OpenPendant");
+            deviceMenu.Items[2].Text = ResourceText.Get("EditDevice");
+            deviceMenu.Items[3].Text = ResourceText.Get("DeleteDevice");
+
+            dgvDevices.Columns[0].HeaderText = ResourceText.Get("Status");
+            dgvDevices.Columns[1].HeaderText = ResourceText.Get("Name");
+            dgvDevices.Columns[2].HeaderText = ResourceText.Get("IpAddress");
+            dgvDevices.Columns[3].HeaderText = ResourceText.Get("User");
+            dgvDevices.ColumnHeadersDefaultCellStyle.Font = UiFont(9F, FontStyle.Bold);
+            dgvDevices.DefaultCellStyle.Font = UiFont();
+
+            applyingLanguage = true;
+            try
+            {
+                languageCombo.Items[0] = ResourceText.Get("LanguageEnglish");
+                languageCombo.Items[1] = ResourceText.Get("LanguageChinese");
+                languageCombo.SelectedIndex =
+                    ConfigStore.GetLanguagePreference() == ConfigStore.LanguageChinese ? 1 : 0;
+            }
+            finally
+            {
+                applyingLanguage = false;
+            }
         }
 
         private static void PlaceButton(Button button, Panel parent, int index, int width = 70)
@@ -270,7 +384,7 @@ namespace FRTeachPendant
         {
             button.FlatStyle = FlatStyle.Flat;
             button.UseVisualStyleBackColor = false;
-            button.Font = new Font("Segoe UI", 9F);
+            button.Font = UiFont();
             button.BackColor = Color.FromArgb(248, 250, 252);
             button.ForeColor = Color.FromArgb(52, 64, 84);
             button.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
@@ -371,9 +485,9 @@ namespace FRTeachPendant
         private void BuildFolderTree()
         {
             tvFolders.Nodes.Clear();
-            TreeNode root = new TreeNode("All devices");
+            TreeNode root = new TreeNode(ResourceText.Get("AllDevices"));
             root.Tag = DeviceStore.RootFolderId;
-            root.NodeFont = new Font("Segoe UI", 9F, FontStyle.Bold);
+            root.NodeFont = UiFont(9F, FontStyle.Bold);
             root.ImageIndex = FolderImageRoot;
             root.SelectedImageIndex = FolderImageRoot;
             tvFolders.Nodes.Add(root);
@@ -396,7 +510,11 @@ namespace FRTeachPendant
 
             foreach (DeviceFolder folder in siblings)
             {
-                TreeNode node = new TreeNode(folder.Name);
+                string displayName = string.Equals(
+                    folder.Id, DeviceStore.UnassignedFolderId, StringComparison.OrdinalIgnoreCase)
+                    ? ResourceText.Get("Unassigned")
+                    : folder.Name;
+                TreeNode node = new TreeNode(displayName);
                 node.Tag = folder.Id;
                 node.ImageIndex = FolderImageClosed;
                 node.SelectedImageIndex = FolderImageOpen;
@@ -593,14 +711,15 @@ namespace FRTeachPendant
             if (string.Equals(parentId, DeviceStore.UnassignedFolderId, StringComparison.OrdinalIgnoreCase))
                 return;
 
-            string name = ShowInput("New folder", "Folder name:", string.Empty);
+            string name = ShowInput(
+                ResourceText.Get("NewFolder"), ResourceText.Get("FolderName"), string.Empty);
             if (string.IsNullOrEmpty(name))
                 return;
 
             if (library.Folders.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase) &&
                                          string.Equals(f.ParentId ?? string.Empty, parentId ?? string.Empty, StringComparison.OrdinalIgnoreCase)))
             {
-                MessageBox.Show("A folder with this name already exists at this level.", "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(ResourceText.Get("FolderExists"), "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -631,7 +750,8 @@ namespace FRTeachPendant
             if (folder == null)
                 return;
 
-            string name = ShowInput("Rename folder", "Folder name:", folder.Name);
+            string name = ShowInput(
+                ResourceText.Get("RenameFolder"), ResourceText.Get("FolderName"), folder.Name);
             if (string.IsNullOrEmpty(name))
                 return;
 
@@ -659,8 +779,8 @@ namespace FRTeachPendant
             List<string> affected = DeviceStore.GetDescendantFolderIds(library, folderId);
             int deviceCount = library.Devices.Count(d => affected.Contains(d.FolderId));
             if (MessageBox.Show(
-                    "Delete folder '" + folder.Name + "'?" + Environment.NewLine +
-                    (deviceCount > 0 ? deviceCount + " device(s) will be moved to Unassigned." : string.Empty),
+                    ResourceText.Format("DeleteFolder", folder.Name) + Environment.NewLine +
+                    (deviceCount > 0 ? ResourceText.Format("MoveToUnassigned", deviceCount) : string.Empty),
                     "FRiPendant", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
 
@@ -708,10 +828,11 @@ namespace FRTeachPendant
                 form.MinimizeBox = false;
                 form.MaximizeBox = false;
 
-                Label label = new Label { Text = prompt, Location = new Point(12, 14), Size = new Size(316, 20) };
-                TextBox input = new TextBox { Text = defaultValue, Location = new Point(12, 38), Size = new Size(316, 22) };
-                Button ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(180, 76), Size = new Size(70, 26) };
-                Button cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(258, 76), Size = new Size(70, 26) };
+                Font font = UiFont();
+                Label label = new Label { Text = prompt, Font = font, Location = new Point(12, 14), Size = new Size(316, 20) };
+                TextBox input = new TextBox { Text = defaultValue, Font = font, Location = new Point(12, 38), Size = new Size(316, 22) };
+                Button ok = new Button { Text = ResourceText.Get("OK"), Font = font, DialogResult = DialogResult.OK, Location = new Point(180, 76), Size = new Size(70, 26) };
+                Button cancel = new Button { Text = ResourceText.Get("Cancel"), Font = font, DialogResult = DialogResult.Cancel, Location = new Point(258, 76), Size = new Size(70, 26) };
                 form.Controls.Add(label);
                 form.Controls.Add(input);
                 form.Controls.Add(ok);
@@ -811,7 +932,7 @@ namespace FRTeachPendant
 
         private static string StatusText(DeviceReachability status)
         {
-            return status == DeviceReachability.Online ? "● Online" : "● Offline";
+            return ResourceText.Get(status == DeviceReachability.Online ? "Online" : "Offline");
         }
 
         private static Color StatusColor(DeviceReachability status)
@@ -827,7 +948,7 @@ namespace FRTeachPendant
             cell.Value = StatusText(status);
             cell.Style.ForeColor = color;
             cell.Style.SelectionForeColor = color;
-            cell.Style.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            cell.Style.Font = UiFont(9F, FontStyle.Bold);
         }
 
         private void DgvDevices_MouseDown(object sender, MouseEventArgs e)
@@ -863,7 +984,7 @@ namespace FRTeachPendant
 
             if (device.Reachability != DeviceReachability.Online)
             {
-                MessageBox.Show("Device is offline. Check the network and wait for the automatic status refresh.", "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(ResourceText.Get("DeviceOffline"), "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -958,7 +1079,7 @@ namespace FRTeachPendant
             DeviceEntry device = SelectedDevice;
             if (device == null)
                 return;
-            if (MessageBox.Show("Delete device '" + device.Name + "'?", "FRiPendant", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            if (MessageBox.Show(ResourceText.Format("DeleteDeviceQ", device.Name), "FRiPendant", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
 
             library.Devices.Remove(device);
@@ -975,7 +1096,7 @@ namespace FRTeachPendant
 
             if (device.Reachability != DeviceReachability.Online)
             {
-                MessageBox.Show("Device is offline. Check the network and wait for the automatic status refresh.", "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(ResourceText.Get("DeviceOffline"), "FRiPendant", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -1014,8 +1135,8 @@ namespace FRTeachPendant
                 DiagnosticLog.Warn("Controller IE frame limit reached (" + iePendantCount +
                     " active IE pendants); blocked " + device.Name + " " + device.Ip + ":" + device.EchoPort);
                 MessageBox.Show(
-                    "A maximum of 2 IE teach pendant windows can be connected at the same time.\nPlease close one of the open IE teach pendant windows before opening a new one.",
-                    "IE Frame Connection Limit Reached", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    ResourceText.Get("IeLimitMessage"),
+                    ResourceText.Get("IeLimitTitle"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
