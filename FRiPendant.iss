@@ -601,9 +601,10 @@ procedure ConfigureIeTrustedRanges();
 var
   Prefixes: TStringList;
   SubKey, Existing: String;
-  i, n: Integer;
+  i, n, Applied: Integer;
   Found: Boolean;
 begin
+  Applied := 0;
   Prefixes := TStringList.Create();
   try
     Prefixes.Add('127.0.0.1');
@@ -627,7 +628,9 @@ begin
         if Existing = Prefixes[i] then
         begin
           Found := RegWriteDWordValue(HKCU, SubKey, 'http', 2);
-          if not Found then
+          if Found then
+            Inc(Applied)
+          else
             Log('Failed to set IE Zone 2 for ' + Prefixes[i] + ' at ' + SubKey);
           Break;
         end;
@@ -651,6 +654,7 @@ begin
           begin
             Log('Added IE Trusted Sites range: ' + Prefixes[i] + ' -> ' + SubKey);
             Found := True;
+            Inc(Applied);
           end
           else
             Log('Failed to add IE Trusted Sites range: ' + Prefixes[i]);
@@ -663,6 +667,8 @@ begin
   finally
     Prefixes.Free();
   end;
+  Log('Configured ' + IntToStr(Applied) + '/' + IntToStr(19) +
+    ' IE Trusted Sites (Zone 2) ranges');
 end;
 
 
@@ -1403,6 +1409,10 @@ begin
   if CurStep <> ssPostInstall then
     Exit;
 
+  { Configure IE Trusted Sites before any runtime/OCX work so the zone
+    mapping is in place before IE can be started by any dependency. }
+  ConfigureIeTrustedRanges();
+
   if not IsDotNet472OrLater() then
   begin
     MsgBox(
@@ -1463,10 +1473,6 @@ begin
   { Refresh firewall rules. Deleting first guarantees one rule per target
     even after repeated installs or repairs. }
   EnsureFirewallRules();
-
-  { Allow the FANUC ECHO ActiveX control on RFC1918 controller subnets
-    without showing the IE information bar on a clean machine. }
-  ConfigureIeTrustedRanges();
 
   WizardForm.StatusLabel.Caption :=
     CustomMessage('CleaningUp');

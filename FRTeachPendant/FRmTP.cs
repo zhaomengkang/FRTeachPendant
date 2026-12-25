@@ -2183,15 +2183,9 @@ namespace FRTeachPendant
             pn_RobotCfg.Visible = launchDevice == null;
             bt_ConnectRobot.Visible = false;
 
-            // A pendant opened from the manager with no connection has no usable
-            // UI, so close that instance. The manager cleans up via FormClosed.
-            // Skip during an explicit close to avoid re-entrant Close calls.
-            if (launchDevice != null && !isAutoClosing && IsHandleCreated && !IsDisposed)
-            {
-                isAutoClosing = true;
-                try { BeginInvoke(new Action(() => { if (!IsDisposed) Close(); })); }
-                catch { }
-            }
+            // Keep the window open even when launched from the manager: an
+            // auto-close here makes a failed connection look like a crash and
+            // hides the error message. The user can retry or close manually.
         }
         #endregion
 

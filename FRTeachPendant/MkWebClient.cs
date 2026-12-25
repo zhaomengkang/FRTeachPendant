@@ -125,6 +125,9 @@ namespace FRTeachPendant
             var url = BuildUrl(ip, "KAREL/A_MKWEB", queryParams);
             var xml = GetString(url);
 
+            if (string.IsNullOrWhiteSpace(xml))
+                return string.Empty;
+
             try
             {
                 var doc = XDocument.Parse(xml);
@@ -190,6 +193,9 @@ namespace FRTeachPendant
 
             var url = BuildUrl(ip, "KAREL/A_MKWEB", queryParams);
             var xml = GetString(url);
+
+            if (string.IsNullOrWhiteSpace(xml))
+                return -999;
 
             try
             {
@@ -291,6 +297,12 @@ namespace FRTeachPendant
         {
             var resp = new WriteVarResponse();
 
+            if (string.IsNullOrWhiteSpace(xml))
+            {
+                resp.Status = -999;
+                return resp;
+            }
+
             try
             {
                 var doc = XDocument.Parse(xml);
@@ -321,6 +333,12 @@ namespace FRTeachPendant
         public static ReadVarResponse Parse(string xml)
         {
             var resp = new ReadVarResponse();
+
+            if (string.IsNullOrWhiteSpace(xml))
+            {
+                resp.Status = -999;
+                return resp;
+            }
 
             try
             {
@@ -359,6 +377,12 @@ namespace FRTeachPendant
         public static GetIoValueResponse Parse(string xml)
         {
             var resp = new GetIoValueResponse();
+
+            if (string.IsNullOrWhiteSpace(xml))
+            {
+                resp.Status = -999;
+                return resp;
+            }
 
             try
             {
