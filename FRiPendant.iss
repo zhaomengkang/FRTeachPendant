@@ -167,7 +167,13 @@ const
   FirewallPort60005OutRule = 'FRiPendant TCP 60005 Out';
   FirewallPort60006InRule = 'FRiPendant TCP 60006 In';
   FirewallPort60006OutRule = 'FRiPendant TCP 60006 Out';
+  FirewallIeInRule = 'FRiPendant IE iPendant 60005/60006 In';
+  FirewallIe64InRule = 'FRiPendant IE iPendant 60005/60006 In (64-bit)';
   FirewallFtpPasvRule = 'FRiPendant FTP PASV';
+
+  { Minimal IE Trusted Sites mapping so the FANUC ECHO ActiveX control is
+    allowed on private controller networks without changing global zone flags. }
+  IeZoneMapRangesKey = 'Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Ranges';
 
 var
   { Indicates whether a fatal installation error occurred. }
@@ -451,6 +457,14 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(
     'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallIeInRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallIe64InRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
     'advfirewall firewall delete rule name="' + FirewallFtpPasvRule + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
@@ -467,6 +481,8 @@ var
   ResultCode: Integer;
   AppExe: String;
   WebView2Exe: String;
+  Ie32Exe: String;
+  Ie64Exe: String;
 begin
   RemoveFirewallRules();
 
@@ -527,11 +543,15 @@ begin
     '" dir=out action=allow protocol=TCP remoteport=60005 enable=yes profile=domain,private,public',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
-  Exec(
-    'netsh.exe',
-    'advfirewall firewall add rule name="' + FirewallPort60005InRule +
-    '" dir=in action=allow protocol=TCP localport=60005 enable=yes profile=domain,private,public',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if Exec(
+       'netsh.exe',
+       'advfirewall firewall add rule name="' + FirewallPort60005InRule +
+       '" dir=in action=allow protocol=TCP localport=60005 enable=yes profile=domain,private,public',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log('Firewall rule ' + FirewallPort60005InRule +
+      ' created (exit code ' + IntToStr(ResultCode) + ')')
+  else
+    Log('Failed to run netsh for ' + FirewallPort60005InRule);
   Exec(
     'netsh.exe',
     'advfirewall firewall add rule name="' + FirewallPort60005OutRule +
@@ -547,6 +567,102 @@ begin
     'advfirewall firewall add rule name="' + FirewallPort60006OutRule +
     '" dir=out action=allow protocol=TCP remoteport=60006 enable=yes profile=domain,private,public',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { FANUC ECHO ActiveX listens on TCP 60005/60006 inside iexplore.exe and
+    accepts the controller's inbound iPendant login. Explicit program-scoped
+    allow rules keep IE unblocked even on machines where a policy overrides
+    the port-wide rules above. }
+  Ie32Exe := ExpandConstant('{pf32}\Internet Explorer\iexplore.exe');
+  if FileExists(Ie32Exe) then
+    Exec(
+      'netsh.exe',
+      'advfirewall firewall add rule name="' + FirewallIeInRule +
+      '" dir=in action=allow program="' + Ie32Exe +
+      '" protocol=TCP localport=60005,60006 enable=yes profile=domain,private,public',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  Ie64Exe := ExpandConstant('{pf64}\Internet Explorer\iexplore.exe');
+  if FileExists(Ie64Exe) then
+    Exec(
+      'netsh.exe',
+      'advfirewall firewall add rule name="' + FirewallIe64InRule +
+      '" dir=in action=allow program="' + Ie64Exe +
+      '" protocol=TCP localport=60005,60006 enable=yes profile=domain,private,public',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+
+{ Maps RFC1918 controller subnets and loopback to IE Trusted Sites (Zone 2).
+  Matches the known-good FANUC reference machine: only ZoneMap\Ranges\RangeN
+  entries with ":Range" and http=2 are written; no global zone policies and
+  no HKLM keys are touched. Existing user ranges are preserved; an existing
+  entry for the same prefix is reused and its http value normalized to 2. }
+procedure ConfigureIeTrustedRanges();
+var
+  Prefixes: TStringList;
+  SubKey, Existing: String;
+  i, n: Integer;
+  Found: Boolean;
+begin
+  Prefixes := TStringList.Create();
+  try
+    Prefixes.Add('127.0.0.1');
+    Prefixes.Add('10.');
+    for i := 16 to 31 do
+      Prefixes.Add('172.' + IntToStr(i) + '.');
+    Prefixes.Add('192.168.');
+
+    for i := 0 to Prefixes.Count - 1 do
+    begin
+      Found := False;
+
+      { Reuse a RangeN already mapped to this prefix. }
+      for n := 1 to 99 do
+      begin
+        SubKey := IeZoneMapRangesKey + '\Range' + IntToStr(n);
+        if not RegKeyExists(HKCU, SubKey) then
+          Continue;
+        Existing := '';
+        RegQueryStringValue(HKCU, SubKey, ':Range', Existing);
+        if Existing = Prefixes[i] then
+        begin
+          Found := RegWriteDWordValue(HKCU, SubKey, 'http', 2);
+          if not Found then
+            Log('Failed to set IE Zone 2 for ' + Prefixes[i] + ' at ' + SubKey);
+          Break;
+        end;
+      end;
+
+      { Otherwise allocate the first unused RangeN slot. }
+      if not Found then
+      begin
+        for n := 1 to 99 do
+        begin
+          SubKey := IeZoneMapRangesKey + '\Range' + IntToStr(n);
+          if RegKeyExists(HKCU, SubKey) then
+          begin
+            Existing := '';
+            RegQueryStringValue(HKCU, SubKey, ':Range', Existing);
+            if Existing <> '' then
+              Continue;
+          end;
+          if RegWriteStringValue(HKCU, SubKey, ':Range', Prefixes[i]) and
+             RegWriteDWordValue(HKCU, SubKey, 'http', 2) then
+          begin
+            Log('Added IE Trusted Sites range: ' + Prefixes[i] + ' -> ' + SubKey);
+            Found := True;
+          end
+          else
+            Log('Failed to add IE Trusted Sites range: ' + Prefixes[i]);
+          Break;
+        end;
+        if not Found then
+          Log('No free ZoneMap Range slot for ' + Prefixes[i]);
+      end;
+    end;
+  finally
+    Prefixes.Free();
+  end;
 end;
 
 
@@ -652,6 +768,52 @@ begin
 end;
 
 
+{ Scans Add/Remove Programs in one registry view for a 32-bit VC++ runtime
+  matching the given version token (e.g. '2008', '2013', 'V14'). }
+function ScanUninstallForVC(const VersionToken: String; RootKey: Integer): Boolean;
+var
+  SubKeys: TArrayOfString;
+  DisplayName, UpperName: String;
+  I: Integer;
+begin
+  Result := False;
+
+  if not RegGetSubkeyNames(
+       RootKey,
+       'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+       SubKeys) then
+    Exit;
+
+  for I := 0 to GetArrayLength(SubKeys) - 1 do
+  begin
+    if RegQueryStringValue(
+         RootKey,
+         'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\' + SubKeys[I],
+         'DisplayName',
+         DisplayName) then
+    begin
+      UpperName := Uppercase(DisplayName);
+      if (Pos('VISUAL C++', UpperName) > 0) and
+         (Pos(VersionToken, UpperName) > 0) and
+         (Pos('X86', UpperName) > 0) and
+         (Pos('X64', UpperName) = 0) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+  end;
+end;
+
+
+function IsVCInUninstall(const VersionToken: String): Boolean;
+begin
+  Result :=
+    ScanUninstallForVC(VersionToken, HKLM32) or
+    ScanUninstallForVC(VersionToken, HKLM64);
+end;
+
+
 { Checks whether a VC++ x86 runtime is installed. The redistributable writes
   an Installed value under VisualStudio\<version>\VC\Runtimes\X86; when that
   is absent the presence of both runtime DLLs in the 32-bit system directory
@@ -684,15 +846,23 @@ begin
 end;
 
 
+{ VC++ 2008 CRT is SxS-deployed: msvcr90.dll / msvcp90.dll live under WinSxS
+  (not System32/SysWOW64) and VC++ 2008 does not write a
+  VisualStudio\9.0\VC\Runtimes\X86 key. The reliable indicator is the
+  "Microsoft Visual C++ 2008 Redistributable - x86" Add/Remove Programs entry. }
 function IsVC2008Installed(): Boolean;
 begin
-  Result := IsVCRuntimeInstalled('9.0', 'msvcr90.dll', 'msvcp90.dll');
+  Result :=
+    IsVCInUninstall('2008') or
+    IsVCRuntimeInstalled('9.0', 'msvcr90.dll', 'msvcp90.dll');
 end;
 
 
 function IsVC2013Installed(): Boolean;
 begin
-  Result := IsVCRuntimeInstalled('12.0', 'msvcr120.dll', 'msvcp120.dll');
+  Result :=
+    IsVCRuntimeInstalled('12.0', 'msvcr120.dll', 'msvcp120.dll') or
+    IsVCInUninstall('2013');
 end;
 
 
@@ -727,11 +897,13 @@ begin
     CustomMessage('InstallingVc2008');
   WizardForm.Refresh;
 
+  { Interactive installation: show the redistributable's own UI so the user
+    sees its real progress and can accept/cancel it. }
   if not Exec(
        InstallerPath,
-       '/q /norestart',
        '',
-       SW_HIDE,
+       '',
+       SW_SHOW,
        ewWaitUntilTerminated,
        ResultCode) then
   begin
@@ -746,17 +918,8 @@ begin
   end;
 
   if not IsSuccessfulRuntimeResult(ResultCode) then
-  begin
-    MsgBox(
-      CustomMessage('Vc2008Failed') + ' ' +
-      IntToStr(ResultCode),
-      mbError,
-      MB_OK);
-
-    MarkInstallationAsFailed();
-    CleanupFailedInstallation();
-    Abort;
-  end;
+    Log('VC++ 2008 installer returned ' + IntToStr(ResultCode) +
+      '; setup continues (the user may have cancelled).');
 end;
 
 
@@ -791,11 +954,13 @@ begin
     CustomMessage('InstallingVc2013');
   WizardForm.Refresh;
 
+  { Interactive installation: show the redistributable's own UI so the user
+    sees its real progress and can accept/cancel it. }
   if not Exec(
        InstallerPath,
-       '/install /quiet /norestart',
        '',
-       SW_HIDE,
+       '',
+       SW_SHOW,
        ewWaitUntilTerminated,
        ResultCode) then
   begin
@@ -810,17 +975,8 @@ begin
   end;
 
   if not IsSuccessfulRuntimeResult(ResultCode) then
-  begin
-    MsgBox(
-      CustomMessage('Vc2013Failed') + ' ' +
-      IntToStr(ResultCode),
-      mbError,
-      MB_OK);
-
-    MarkInstallationAsFailed();
-    CleanupFailedInstallation();
-    Abort;
-  end;
+    Log('VC++ 2013 installer returned ' + IntToStr(ResultCode) +
+      '; setup continues (the user may have cancelled).');
 end;
 
 
@@ -834,7 +990,7 @@ var
   Installed: Cardinal;
 begin
   if RegQueryDWordValue(
-       HKLM,
+       HKLM64,
        'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X86',
        'Installed',
        Installed) and (Installed = 1) then
@@ -844,8 +1000,8 @@ begin
   end;
 
   if RegQueryDWordValue(
-       HKLM,
-       'SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\X86',
+       HKLM32,
+       'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X86',
        'Installed',
        Installed) and (Installed = 1) then
   begin
@@ -858,8 +1014,10 @@ begin
     SystemDir := ExpandConstant('{sys}');
 
   Result :=
-    FileExists(SystemDir + '\vcruntime140.dll') and
-    FileExists(SystemDir + '\msvcp140.dll');
+    (FileExists(SystemDir + '\vcruntime140.dll') and
+     FileExists(SystemDir + '\msvcp140.dll')) or
+    IsVCInUninstall('V14') or
+    IsVCInUninstall('2015-2022');
 end;
 
 
@@ -895,11 +1053,13 @@ begin
     CustomMessage('InstallingVc2022');
   WizardForm.Refresh;
 
+  { Interactive installation: show the redistributable's own UI so the user
+    sees its real progress and can accept/cancel it. }
   if not Exec(
        InstallerPath,
-       '/install /quiet /norestart',
        '',
-       SW_HIDE,
+       '',
+       SW_SHOW,
        ewWaitUntilTerminated,
        ResultCode) then
   begin
@@ -914,17 +1074,8 @@ begin
   end;
 
   if not IsSuccessfulRuntimeResult(ResultCode) then
-  begin
-    MsgBox(
-      CustomMessage('Vc2022Failed') + ' ' +
-      IntToStr(ResultCode),
-      mbError,
-      MB_OK);
-
-    MarkInstallationAsFailed();
-    CleanupFailedInstallation();
-    Abort;
-  end;
+    Log('VC++ 2015-2022 installer returned ' + IntToStr(ResultCode) +
+      '; setup continues (the user may have cancelled).');
 end;
 
 
@@ -974,14 +1125,13 @@ end;
 { Installs WebView2 only when it is not already installed.
 
   Running the Evergreen bootstrapper over an existing or phantom WebView2
-  registration may fail with 0x80040C01. We therefore do not force it on
-  every setup/repair run. Any real failure is fatal: the whole installation
-  is rolled back so the tool is never left in a half-installed state. }
+  registration may fail with 0x80040C01, so it is not forced on setup/repair.
+  When missing, its installer window is launched directly and shows the real
+  installation progress (no confirmation prompt, no simulated progress gauge). }
 procedure InstallWebView2IfNeeded();
 var
   InstallerPath: String;
   ResultCode: Integer;
-  PollAttempt: Integer;
 begin
   if IsWebView2RuntimeInstalled() then
   begin
@@ -1007,13 +1157,13 @@ begin
     CustomMessage('InstallingWebView2');
   WizardForm.Refresh;
 
-  { Only /silent /install are valid for the WebView2 installer. Passing
-    /norestart (or /q) makes the installer abort with 0x80040C01. }
+  { Interactive mode: no /silent /install and no SW_HIDE, so the bootstrapper
+    displays its own installation UI and real progress. }
   if not Exec(
        InstallerPath,
-       '/silent /install',
        '',
-       SW_HIDE,
+       '',
+       SW_SHOW,
        ewWaitUntilTerminated,
        ResultCode) then
   begin
@@ -1026,28 +1176,11 @@ begin
     Abort;
   end;
 
-  { The WebView2 installer is asynchronous: the process that Exec waits on
-    exits before the background installation finishes. Poll the registry for
-    up to three minutes instead of trusting the early exit code or checking
-    once immediately. }
-  PollAttempt := 0;
-  while (PollAttempt < 60) and (not IsWebView2RuntimeInstalled()) do
-  begin
-    Sleep(3000);
-    PollAttempt := PollAttempt + 1;
-  end;
-
-  if not IsWebView2RuntimeInstalled() then
-  begin
-    MsgBox(
-      CustomMessage('WebView2Failed') + ' ' + IntToStr(ResultCode) + #13#10 +
-      CustomMessage('WebView2VerifyFail'),
-      mbError,
-      MB_OK);
-    MarkInstallationAsFailed();
-    CleanupFailedInstallation();
-    Abort;
-  end;
+  if not IsSuccessfulRuntimeResult(ResultCode) then
+    Log('WebView2 bootstrapper returned ' + IntToStr(ResultCode) +
+      '; setup continues (the user may have cancelled).')
+  else if not IsWebView2RuntimeInstalled() then
+    Log('WebView2 Runtime not yet visible in registry; background install may still be finishing.');
 end;
 
 
@@ -1256,51 +1389,6 @@ begin
 end;
 
 
-{ Maps loopback and common private controller subnets to Trusted Sites
-  (Zone 2), matching the verified working configuration on the reference PC.
-  Zone 2's default settings already allow the FANUC ECHO ActiveX controls, so
-  Zones/Lockdown_Zones and the IE information-bar settings are left untouched.
-  Written once during install/repair and never restored on exit or uninstall;
-  HKCU requires no elevation and is scoped to the installing user.
-
-  IE Range entries are literal host/IP prefixes (not CIDR or wildcards),
-  so e.g. '192.168.' covers every 192.168.x.x controller. }
-procedure ConfigureIeActiveXZones();
-var
-  RangePrefixes: array[0..18] of String;
-  RangeIdx: Integer;
-  RangesRoot, SubKey: String;
-begin
-  RangesRoot := 'Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Ranges';
-  RangePrefixes[0] := '127.0.0.1';   { Local virtual controller (FRVRC) }
-  RangePrefixes[1] := '10.';         { 10.0.0.0/8 }
-  RangePrefixes[2] := '172.16.';
-  RangePrefixes[3] := '172.17.';
-  RangePrefixes[4] := '172.18.';
-  RangePrefixes[5] := '172.19.';
-  RangePrefixes[6] := '172.20.';
-  RangePrefixes[7] := '172.21.';
-  RangePrefixes[8] := '172.22.';
-  RangePrefixes[9] := '172.23.';
-  RangePrefixes[10] := '172.24.';
-  RangePrefixes[11] := '172.25.';
-  RangePrefixes[12] := '172.26.';
-  RangePrefixes[13] := '172.27.';
-  RangePrefixes[14] := '172.28.';
-  RangePrefixes[15] := '172.29.';
-  RangePrefixes[16] := '172.30.';
-  RangePrefixes[17] := '172.31.';    { 172.16.0.0/12 }
-  RangePrefixes[18] := '192.168.';   { 192.168.0.0/16 }
-
-  for RangeIdx := 0 to 18 do
-  begin
-    SubKey := RangesRoot + '\Range' + IntToStr(RangeIdx + 1);
-    RegWriteStringValue(HKEY_CURRENT_USER, SubKey, ':Range', RangePrefixes[RangeIdx]);
-    RegWriteDWordValue(HKEY_CURRENT_USER, SubKey, 'http', 2);
-  end;
-end;
-
-
 { Executes runtime installation, OCX registration, and cleanup. }
 procedure CurStepChanged(CurStep: TSetupStep);
 var
@@ -1369,16 +1457,16 @@ begin
     end;
   end;
 
-  { Install or repair WebView2 Runtime. Re-running the bootstrapper also
-    repairs a damaged WebView2 COM registration (HRESULT 0x80080005). }
+  { Install WebView2 Runtime when missing and approved by the user. }
   InstallWebView2IfNeeded();
 
   { Refresh firewall rules. Deleting first guarantees one rule per target
     even after repeated installs or repairs. }
   EnsureFirewallRules();
 
-  { Configure IE ActiveX settings for the embedded FANUC ECHO frame. }
-  ConfigureIeActiveXZones();
+  { Allow the FANUC ECHO ActiveX control on RFC1918 controller subnets
+    without showing the IE information bar on a clean machine. }
+  ConfigureIeTrustedRanges();
 
   WizardForm.StatusLabel.Caption :=
     CustomMessage('CleaningUp');

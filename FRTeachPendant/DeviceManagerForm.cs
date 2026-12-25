@@ -971,6 +971,16 @@ namespace FRTeachPendant
                 return;
 
             dgvDevices.Rows[hit.RowIndex].Selected = true;
+
+            // Double-click opens the pendant for the selected device. Handle it
+            // here rather than in CellDoubleClick: the single-click path below
+            // enters DoDragDrop, which can swallow the double-click event.
+            if (e.Clicks == 2)
+            {
+                OpenSelectedDevice();
+                return;
+            }
+
             dgvDevices.DoDragDrop(
                 new DragPayload { IsFolder = false, Id = device.Id },
                 DragDropEffects.Move);
