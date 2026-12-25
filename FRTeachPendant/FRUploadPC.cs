@@ -15,10 +15,19 @@ namespace FRTeachPendant
             string serverVersion = MkWebClient.GetLibVersion(MkWebClient.BuildBaseUrl(hostname, echoPort));
             string formText = mainForm.Text;
 
-            // Determine whether the versions match (case-insensitive)
+            // Match against this application's own KAREL version first. The
+            // window title only shows the device name/IP and may not contain
+            // a version string, so relying on it forced an FTP upload on every
+            // connect even when the controller already ran the matching .pc.
+            Version appVersion = typeof(FRLoadUserPC).Assembly.GetName().Version;
+            string expectedKarelVersion =
+                "V" + appVersion.Major + "." + appVersion.Minor + "." + appVersion.Build;
+
             bool isVersionMatch = !string.IsNullOrEmpty(serverVersion) &&
-                                  !string.IsNullOrEmpty(formText) &&
-                                  formText.IndexOf(serverVersion, StringComparison.OrdinalIgnoreCase) >= 0;
+                (string.Equals(serverVersion.Trim(), expectedKarelVersion,
+                    StringComparison.OrdinalIgnoreCase) ||
+                 (!string.IsNullOrEmpty(formText) &&
+                  formText.IndexOf(serverVersion, StringComparison.OrdinalIgnoreCase) >= 0));
 
             if (isVersionMatch)
             {
