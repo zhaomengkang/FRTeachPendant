@@ -21,19 +21,9 @@ namespace FRTeachPendant
 
     public partial class mainForm : Form
     {
-        private readonly DeviceEntry launchDevice;
+        private DeviceEntry launchDevice;
         private int echoPort = 80;
         private int ftpPort = 21;
-
-        // Injected into every WebView2 document so ECHO pages cannot zoom or
-        // scroll via mouse wheel / Ctrl+wheel before the browser handles it.
-        private const string WheelSuppressScript =
-            "(function(){function b(e){e.preventDefault();e.stopImmediatePropagation();}" +
-            "window.addEventListener('wheel',b,{passive:false,capture:true});" +
-            "document.addEventListener('wheel',b,{passive:false,capture:true});" +
-            "window.addEventListener('mousewheel',b,{passive:false,capture:true});" +
-            "document.addEventListener('mousewheel',b,{passive:false,capture:true});" +
-            "window.addEventListener('DOMMouseScroll',b,{passive:false,capture:true});})();";
 
         private string EchoBaseUrl(string ip = null)
         {
@@ -159,6 +149,11 @@ namespace FRTeachPendant
         // connect/disconnect controls, so an unconnected instance closes itself.
         private bool isAutoClosing = false;
 
+        // Switching devices in the manager reconnects this single pendant
+        // window instead of opening another IE frame / ECHO session.
+        private int reconnectBusy;
+        private DeviceEntry pendingReconnectDevice;
+
         // SIM_KEY reports are queued and sent strictly one at a time by a single
         // background worker. Every press is delivered in order - including the
         // per-byte stream from the Keyboard text input - while still avoiding
@@ -221,7 +216,67 @@ namespace FRTeachPendant
         {
             if (IsDisposed || !IsHandleCreated || isAutoClosing)
                 return;
+            await ConnectToControllerAsync(sender, e);
+        }
 
+        /// <summary>
+        /// Reuses this pendant window for another device. FANUC controllers
+        /// accept only a small number of concurrent IE frame / ECHO sessions,
+        /// so the device manager keeps one pendant and calls this method when
+        /// the user switches devices. Queued switches are collapsed so the
+        /// last selected device always wins.
+        /// </summary>
+        public async void ReconnectTo(DeviceEntry device)
+        {
+            if (IsDisposed || !IsHandleCreated || isAutoClosing || device == null)
+                return;
+            if (Interlocked.Exchange(ref reconnectBusy, 1) != 0)
+            {
+                pendingReconnectDevice = device;
+                DiagnosticLog.Info("Queued pendant reconnect to " + device.Name + " (" + device.Ip + ")");
+                return;
+            }
+
+            try
+            {
+                DeviceEntry target = device;
+                while (target != null && !IsDisposed && IsHandleCreated && !isAutoClosing)
+                {
+                    pendingReconnectDevice = null;
+                    // Tear down the old controller session (IE frame, FTP,
+                    // key queue, polling timer) before opening the new one.
+                    InitAll();
+                    robotType = string.Empty;
+                    robotName = string.Empty;
+                    launchDevice = target;
+                    if (target.EchoPort > 0 && target.EchoPort <= 65535)
+                        echoPort = target.EchoPort;
+                    if (target.FtpPort > 0 && target.FtpPort <= 65535)
+                        ftpPort = target.FtpPort;
+                    tb_robotIP.Text = target.Ip;
+                    tb_name.Text = string.IsNullOrEmpty(target.UserName) ? "anonymous" : target.UserName;
+                    tb_password.Text = string.IsNullOrEmpty(target.Password) ? "anonymous@" : target.Password;
+                    Text = "TeachPendant - " + target.Name + " (" + target.Ip + ")";
+                    DiagnosticLog.Info(
+                        "Reconnect pendant to " + target.Name + " (" + target.Ip + ":" + echoPort + ")");
+
+                    await ConnectToControllerAsync(this, EventArgs.Empty);
+                    target = pendingReconnectDevice;
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Error(ex, "Failed to reconnect pendant");
+            }
+            finally
+            {
+                pendingReconnectDevice = null;
+                Interlocked.Exchange(ref reconnectBusy, 0);
+            }
+        }
+
+        private async Task ConnectToControllerAsync(object sender, EventArgs e)
+        {
             string robotIp = tb_robotIP.Text;
             string adminName = tb_name.Text;
             string adminPass = tb_password.Text;
@@ -1333,10 +1388,18 @@ namespace FRTeachPendant
                     Directory.CreateDirectory(folder);
                     DiagnosticLog.Info("WebView2 dedicated userDataFolder: " + folder);
 
+                    // WebView2 Runtime 159's renderer process exits immediately
+                    // under this machine's sandbox policy (RenderProcessExited ->
+                    // ConnectionAborted -> blank ECHO panel). Disabling the
+                    // Chromium renderer sandbox for the embedded browser fixes
+                    // it; ECHO pages are local controller intranet content.
+                    CoreWebView2EnvironmentOptions options =
+                        new CoreWebView2EnvironmentOptions();
+                    options.AdditionalBrowserArguments = "--no-sandbox";
                     Task<CoreWebView2Environment> envTask = CoreWebView2Environment.CreateAsync(
                         browserExecutableFolder: null,
                         userDataFolder: folder,
-                        options: null);
+                        options: options);
                     if (await Task.WhenAny(envTask, Task.Delay(15000)) != envTask)
                     {
                         DiagnosticLog.Warn("WebView2 environment creation timed out for " + folder);
@@ -1363,33 +1426,48 @@ namespace FRTeachPendant
                     //    Ctrl+mouse wheel and pinch zoom;
                     // 2) AreBrowserAcceleratorKeysEnabled = false removes the
                     //    remaining browser zoom shortcuts;
-                    // 3) A document-created script swallows wheel events so an
-                    //    ECHO page script cannot zoom/scroll the viewport;
+                    // 3) WheelInputGuard on pnCGTP swallows wheel events before
+                    //    WebView2 or ECHO page scripts can handle them;
                     // 4) NavigationCompleted re-applies the application zoom.
+                    // AddScriptToExecuteOnDocumentCreatedAsync is intentionally
+                    // NOT used: with WebView2 Runtime 159 it fails with E_FAIL
+                    // and leaves an unobserved task exception.
                     CoreWebView2 core = wb_CGTP_Edge.CoreWebView2;
                     core.Settings.IsZoomControlEnabled = false;
                     try { core.Settings.AreBrowserAcceleratorKeysEnabled = false; }
                     catch { }
                     try
                     {
-                        Task scriptTask = core.AddScriptToExecuteOnDocumentCreatedAsync(WheelSuppressScript);
-                        Task ignored = scriptTask.ContinueWith(t =>
+                        core.NavigationStarting += (sender, args) =>
                         {
-                            if (t.IsFaulted)
-                                DiagnosticLog.Warn("Failed to install WebView2 wheel guard");
-                        }, TaskScheduler.Default);
-                    }
-                    catch { }
-                    try
-                    {
-                        wb_CGTP_Edge.NavigationCompleted += (sender, args) =>
+                            DiagnosticLog.Info("WebView2 navigation starting: " + args.Uri);
+                        };
+                        core.NavigationCompleted += async (sender, args) =>
                         {
                             try
                             {
+                                DiagnosticLog.Info("WebView2 navigation completed: " + wb_CGTP_Edge.Source +
+                                    ", isSuccess=" + args.IsSuccess +
+                                    ", webError=" + args.WebErrorStatus);
                                 if (Math.Abs(wb_CGTP_Edge.ZoomFactor - desiredWebView2Zoom) > 0.001)
                                     wb_CGTP_Edge.ZoomFactor = desiredWebView2Zoom;
+                                if (!args.IsSuccess)
+                                    return;
+                                await Task.Delay(3000);
+                                if (IsDisposed || !IsHandleCreated || wb_CGTP_Edge.IsDisposed ||
+                                    wb_CGTP_Edge.CoreWebView2 == null)
+                                    return;
+                                string probe = await wb_CGTP_Edge.CoreWebView2.ExecuteScriptAsync(
+                                    "JSON.stringify({url:location.href,title:document.title," +
+                                    "html:(document.documentElement?document.documentElement.outerHTML.length:0)," +
+                                    "frames:(window.frames?window.frames.length:0)," +
+                                    "text:(document.body?document.body.innerText.substr(0,120):'')})");
+                                DiagnosticLog.Info("WebView2 ECHO content: " + probe);
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                DiagnosticLog.Warn(ex, "WebView2 navigation diagnostic failed");
+                            }
                         };
                     }
                     catch { }
@@ -1397,6 +1475,7 @@ namespace FRTeachPendant
                     wb_CGTP_Edge.CoreWebView2.ProcessFailed += (sender, args) =>
                     {
                         webView2Ready = false;
+                        DiagnosticLog.Warn("WebView2 process failed: " + args.ProcessFailedKind);
                     };
                     return true;
                 }

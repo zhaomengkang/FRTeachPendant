@@ -1115,45 +1115,29 @@ namespace FRTeachPendant
 
         private void OpenPendantFor(DeviceEntry device)
         {
-            // Each pendant is an independent instance with its own HTTP, FTP,
-            // browser and key-queue state. Multiple windows may stay open at
-            // the same time; only a duplicate launch for the SAME device is
-            // activated instead of opening a second session to that controller.
+            // Keep exactly one teach pendant window. FANUC controllers accept
+            // only a few concurrent IE frame / ECHO sessions, so selecting a
+            // different device reconnects the existing pendant instead of
+            // spawning a second browser frame (which triggers CONNECTERR3_C /
+            // "exceeded 2 IE frames" on the controller).
             mainForm existing = openPendantForms.FirstOrDefault(
-                f => f != null && !f.IsDisposed &&
-                     string.Equals(f.LaunchDeviceId, device.Id, StringComparison.OrdinalIgnoreCase));
+                f => f != null && !f.IsDisposed);
             if (existing != null)
             {
                 if (existing.WindowState == FormWindowState.Minimized)
                     existing.WindowState = FormWindowState.Normal;
                 existing.BringToFront();
                 existing.Activate();
-                return;
-            }
 
-            // FANUC controllers accept at most 2 concurrent IE frame / ECHO
-            // browser sessions from one PC. The limit is global to the shared
-            // iexplore.exe -Embedding broker, NOT per IP+EchoPort: opening a
-            // third IE pendant even on a different ECHO port makes the
-            // controller reject it with "exceeded 2 IE frames". WebView2-based
-            // R-50iA pendants do not use an IE frame and are not counted.
-            const int MaxIePendantWindows = 2;
-            int iePendantCount = openPendantForms.Count(f =>
-                f != null && !f.IsDisposed && f.UsesIeBrowser);
-            if (iePendantCount >= MaxIePendantWindows)
-            {
-                DiagnosticLog.Warn("Controller IE frame limit reached (" + iePendantCount +
-                    " active IE pendants); blocked " + device.Name + " " + device.Ip + ":" + device.EchoPort);
-                MessageBox.Show(
-                    ResourceText.Get("IeLimitMessage"),
-                    ResourceText.Get("IeLimitTitle"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (!string.Equals(existing.LaunchDeviceId, device.Id, StringComparison.OrdinalIgnoreCase))
+                    existing.ReconnectTo(device);
                 return;
             }
 
             mainForm pendant = new mainForm(device);
             openPendantForms.Add(pendant);
             pendant.FormClosed += (s, e) => openPendantForms.Remove(pendant);
-            DiagnosticLog.Info("Opened independent pendant instance: " + pendant.Text);
+            DiagnosticLog.Info("Opened pendant instance: " + pendant.Text);
 
             // Show as an independent top-level window. Using the device manager
             // as the owner makes Windows minimize/hide the pendant whenever the

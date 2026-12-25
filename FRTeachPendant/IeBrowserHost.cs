@@ -782,9 +782,14 @@ namespace FRTeachPendant
 
             if (counted && Interlocked.Decrement(ref activeFrames) <= 0)
             {
-                // Give COM a moment to release the frame before killing the
-                // orphaned broker on a background thread (never block the UI).
-                ThreadPool.QueueUserWorkItem(delegate { ReleaseOrphanedBroker(); });
+                // Release the -Embedding broker synchronously before returning.
+                // Quit() only closes the frame window: its HTTP keep-alive
+                // sockets to the controller stay ESTABLISHED in the broker, so
+                // FANUC keeps counting those IE instances. A device switch
+                // immediately opens a new frame; asynchronous cleanup would
+                // lose the race and COM would reuse the stale broker, quickly
+                // exceeding the controller's IE instance limit.
+                ReleaseOrphanedBroker();
             }
 
             if (oldHwnd != IntPtr.Zero)
