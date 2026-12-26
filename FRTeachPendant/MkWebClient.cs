@@ -60,7 +60,13 @@ namespace FRTeachPendant
         // 100-second timeout could freeze a background worker (and the UI when
         // awaited) if a controller stops answering mid-request.
         private const int RequestTimeoutMs = 5000;
-        private static readonly HttpClient _httpClient = new HttpClient
+        // Controllers are always reached directly on the local/private network.
+        // Never send those requests through the user's system proxy (WinINET):
+        // when the firewall blocks the local proxy port or its bypass list
+        // differs from WinINET's, HttpClient would time out while a browser
+        // (which bypasses the proxy correctly) still works.
+        private static readonly HttpClient _httpClient = new HttpClient(
+            new HttpClientHandler { UseProxy = false })
         {
             Timeout = TimeSpan.FromMilliseconds(RequestTimeoutMs)
         };

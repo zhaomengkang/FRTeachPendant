@@ -118,6 +118,8 @@ namespace FRTeachPendant
         private System.Windows.Forms.Timer geometryTimer;
         private int geometryRetries;
         private string pendingUrl;
+        private string lastNavigationUrl;
+        private int navigationRetryCount;
         private int preNavigateChecks;
         private int contentReadyChecks;
         private bool contentReadySignaled;
@@ -250,6 +252,8 @@ namespace FRTeachPendant
                 try { ie.Navigate2("about:blank"); }
                 catch { }
                 pendingUrl = url;
+                lastNavigationUrl = url;
+                navigationRetryCount = 0;
                 StartGeometrySync();
 
                 // IE10+ manager frame is always 64-bit on 64-bit Windows; the
@@ -318,6 +322,8 @@ namespace FRTeachPendant
                 ResizeToHost();
                 dynamic ie = comObject;
                 ie.Navigate2(url);
+                lastNavigationUrl = url;
+                navigationRetryCount = 0;
                 contentReadyChecks = 0;
                 contentReadySignaled = false;
                 lateDiagnosticsTicks = 0;
@@ -487,6 +493,7 @@ namespace FRTeachPendant
                 geometryRetries = 48;
                 preNavigateChecks = 0;
                 contentReadyChecks = 0;
+                navigationRetryCount = 0;
                 contentReadySignaled = false;
                 lateDiagnosticsTicks = 0;
                 lateDiagnosticsDone = false;
@@ -529,13 +536,42 @@ namespace FRTeachPendant
                     if (!contentReadySignaled)
                     {
                         bool loaded = false;
+                        string currentUrl = string.Empty;
                         try
                         {
                             dynamic ie = comObject;
                             loaded = !ie.Busy && ie.ReadyState == 4;
+                            currentUrl = Convert.ToString(ie.LocationURL) ?? string.Empty;
                         }
                         catch { }
                         contentReadyChecks++;
+                        // IE can silently ignore Navigate2 while its hidden
+                        // document window is settling, leaving the panel on
+                        // about:blank. Re-issue the ECHO navigation once before
+                        // signaling ContentReady so a transient failure does
+                        // not turn into a permanently blank pendant screen.
+                        if (loaded && navigationRetryCount < 1 &&
+                            !string.IsNullOrEmpty(lastNavigationUrl) &&
+                            contentReadyChecks >= 4 &&
+                            (string.IsNullOrEmpty(currentUrl) ||
+                             string.Equals(currentUrl, "about:blank", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            navigationRetryCount++;
+                            contentReadyChecks = 0;
+                            try
+                            {
+                                dynamic ie = comObject;
+                                ie.Navigate2(lastNavigationUrl);
+                                DiagnosticLog.Warn(
+                                    "IE navigation stayed on about:blank; retrying: " + lastNavigationUrl);
+                            }
+                            catch (Exception ex)
+                            {
+                                DiagnosticLog.Warn(ex,
+                                    "IE navigation retry failed: " + lastNavigationUrl);
+                            }
+                            return;
+                        }
                         // ECHO pages can remain "busy" due to long-lived streams;
                         // a 5s cap guarantees the cover is never stuck.
                         if (loaded || contentReadyChecks >= 20)

@@ -145,6 +145,8 @@ Name: "{autodesktop}\{#MyAppName}"; \
 
 [Code]
 
+procedure ConfigureIeFirewallExceptions(); forward;
+
 const
   { OCX type library registry keys. }
   TypeLibKey1 = 'TypeLib\{34F4C4DB-A64B-4D87-99DA-042F7FB7DEBA}';
@@ -169,7 +171,10 @@ const
   FirewallPort60006OutRule = 'FRiPendant TCP 60006 Out';
   FirewallIeInRule = 'FRiPendant IE iPendant 60005/60006 In';
   FirewallIe64InRule = 'FRiPendant IE iPendant 60005/60006 In (64-bit)';
+  FirewallIeOutRule = 'FRiPendant IE Out';
+  FirewallIe64OutRule = 'FRiPendant IE Out (64-bit)';
   FirewallFtpPasvRule = 'FRiPendant FTP PASV';
+  IePublicBlockRule = 'Internet Explorer';
 
   { Minimal IE Trusted Sites mapping so the FANUC ECHO ActiveX control is
     allowed on private controller networks without changing global zone flags. }
@@ -465,6 +470,14 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(
     'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallIeOutRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall delete rule name="' + FirewallIe64OutRule + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(
+    'netsh.exe',
     'advfirewall firewall delete rule name="' + FirewallFtpPasvRule + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
@@ -589,6 +602,64 @@ begin
       '" dir=in action=allow program="' + Ie64Exe +
       '" protocol=TCP localport=60005,60006 enable=yes profile=domain,private,public',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  ConfigureIeFirewallExceptions();
+end;
+
+
+{ Windows ships two built-in inbound Block rules named "Internet Explorer"
+  for the 32-bit iexplore.exe on the Public profile (TCP and UDP, all ports).
+  Windows Firewall gives Block precedence over Allow, so those rules silently
+  override the port-scoped 60005/60006 allow rules above whenever the PC-to-
+  controller adapter is classified as a Public network (Hyper-V/VMware default
+  switches are). The FANUC ECHO ActiveX lives in the 32-bit IE tab process and
+  receives the controller's TCP 60005/60006 callback there, so the ECHO panel
+  stays blank while ordinary browsers (which use Edge) still work.
+  Disable only those two Public-profile block rules; our own allow rules still
+  restrict inbound traffic to TCP 60005/60006. Also allow IE outbound so no
+  default-outbound-block policy can stop it from loading echo.htm. }
+procedure ConfigureIeFirewallExceptions();
+var
+  ResultCode: Integer;
+  Ie32Exe, Ie64Exe: String;
+begin
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall set rule name="' + IePublicBlockRule +
+    '" dir=in profile=public new enable=no',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  Ie32Exe := ExpandConstant('{pf32}\Internet Explorer\iexplore.exe');
+  if FileExists(Ie32Exe) then
+    Exec(
+      'netsh.exe',
+      'advfirewall firewall add rule name="' + FirewallIeOutRule +
+      '" dir=out action=allow program="' + Ie32Exe +
+      '" enable=yes profile=domain,private,public',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  Ie64Exe := ExpandConstant('{pf64}\Internet Explorer\iexplore.exe');
+  if FileExists(Ie64Exe) then
+    Exec(
+      'netsh.exe',
+      'advfirewall firewall add rule name="' + FirewallIe64OutRule +
+      '" dir=out action=allow program="' + Ie64Exe +
+      '" enable=yes profile=domain,private,public',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+
+{ Re-enable the built-in IE Public block rules on uninstall so the machine's
+  original firewall posture is restored. }
+procedure RestoreIeFirewallExceptions();
+var
+  ResultCode: Integer;
+begin
+  Exec(
+    'netsh.exe',
+    'advfirewall firewall set rule name="' + IePublicBlockRule +
+    '" dir=in profile=public new enable=yes',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 
@@ -1561,6 +1632,7 @@ begin
   if CurUninstallStep = usPostUninstall then
   begin
     RemoveFirewallRules();
+    RestoreIeFirewallExceptions();
 
     { Release any locks that may still exist after the uninstaller returns. }
     TerminateRunningApp();
